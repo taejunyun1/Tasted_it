@@ -71,3 +71,48 @@
 - enrollment가 실패하면 이미 `READY`인 비공개 보관본은 유지하고, 검수 연결·초안 쓰기가 부분 적용됐는지 감사와 테이블을 읽는다. 재시도는 같은 계획 해시로만 한다.
 - 잘못 공개된 장소가 생기면 추가 공개를 중단하고 해당 장소만 B09 회수한다. 비공개 원본, 배치, 감사 기록은 삭제하지 않는다.
 - 인허가 스냅샷은 시간이 지나면 바뀔 수 있다. 운영 실행일에 상태나 좌표 근거가 바뀌면 실행을 멈추고 배치를 다시 생성한다.
+
+## 2026-12-05 운영 dedupe 보정과 enrollment 승인
+
+원래 승인 해시는 운영 중복 대조 전 변환 결과였다. 실제 운영 읽기 대조에서 같은 인허가 관리번호의 중복 row와 기존 public-data license가 확인됐고, enrollment는 모든 `CANDIDATE`를 정확히 한 번씩 덮어야 하므로 원래 배치는 실행하지 않는다. 대신 원본 4,807행을 모두 보존하면서 실행 불가·중복 row만 `REVIEW`로 내린 보정 배치 16개를 아래에 고정한다. 이 보정은 공개 후보를 늘리지 않고 줄인다.
+
+- 운영 읽기 스냅샷 SHA-256: `9f8304a6bc53844729533f9d7c949ce4f7d86be062a4e086a93ec4904e27f39a`
+- 보정 후 총 row 4,807개, CANDIDATE 1,259개, REVIEW 3,505개, HIDDEN 43개
+- enrollment 계획: LINK 590개, CREATE 669개, 자동 PUBLISHED 0개
+- 제외/보류 사유: 같은 인허가 중복 207개, 기존 장소 2개, 기존 public-data 상태·이름·좌표·연결 불일치 86개
+- LINK subject는 운영 license의 정확한 상호·주소·좌표를 사용한다. 입력 row의 지점 suffix나 부동소수점 비트 표현 차이를 임의 공개명으로 바꾸지 않으며, LINK는 기존 비공개 검수 work item에만 연결한다.
+- CREATE는 운영에 같은 인허가 관리번호가 없고 기존 장소 정규화 키가 없는 대표 row만 사용한다. 같은 관리번호의 나머지 row는 `PROD_INTAKE_PERMIT_DUPLICATE`로 내려 수동 검수에 맡긴다.
+- 운영 migration 장부에는 0053–0056, 0059–0060이 비적용으로 보이지만 0061–0065는 적용돼 있고 intake trigger/schema가 존재한다. 이들 migration은 이번 반입 경로와 무관하므로 본 승인에서 적용하지 않는다.
+- 지정 actor는 ACTIVE verified ADMIN `code-admin`이다.
+
+### 보정 배치와 enrollment 계획 해시
+
+아래 파일 SHA-256과 계획 SHA-256이 정확히 일치하는 경우에만 운영 D1에 staging/enrollment할 수 있다. 각 계획은 해당 배치의 모든 `CANDIDATE`만 포함하며 REVIEW/HIDDEN row는 초안이나 검수 연결을 만들지 않는다.
+
+| 배치 | 파싱 batchId | 배치 파일 SHA-256 | 계획 SHA-256 | 후보/검토/숨김 | LINK/CREATE |
+| --- | --- | --- | --- | ---: | ---: |
+| part-01-prod-dedupe | `9efe4cc1bce79ae697699b1ba78c93bafd09f832166e5cb82d57c48851c40934` | `4aa2d7a3946714c1d41157578de12791b9f2be59896e8553e9fb9c5e2b25ab9f` | `1b5c43629af8c3e91a26395191ab8837d7a7f1137b00b91bedb123b9ca396ef8` | 93/70/0 | 55/38 |
+| part-02-prod-dedupe | `0f36a851292396292c13d3a76113ab606f5a1d933f765e2ca246e218d658783b` | `f806d37d3ba542eaee42e5a56eaea08253cb356f5b2690231c82be840254abad` | `4e7c63d272d5fbe23df55c762f683ae70324b15dbb78d21a4d355c15da69ef5e` | 89/116/0 | 51/38 |
+| part-03-prod-dedupe | `316a820159d5ef53dcb13f6f37235620fb5e469b467b21d21b88b96b0cf8eadb` | `7d3fefe1eab03beba536f38e1bd7565b0dc10e6cad6c26cae25e266fd31f4069` | `269d84e3bbe6a41992cb1c16cd9a8d14fa79ecee91f95a036cb8d749dda50e90` | 92/156/0 | 44/48 |
+| part-04-prod-dedupe | `05d2b2c239c4a209e5af5709dfeecd5810eb9e2e460edce5462d4823a9911544` | `7ce6e36f9f2419f9ba82f0854789dd96fcf9daf2be35eaff5fafb565e499cb1f` | `ba2894dfe4cd1d0d0738d666c4e478185b5952582851d5a46a34100e1b888082` | 82/93/3 | 35/47 |
+| part-05-prod-dedupe | `f6d97b2578c5593ab311b07e6a6763c1ce15951afbdec6a50d08c91b8132944d` | `8a78f51652b911934fe58bd54f280b10a1199d7a10cbf4fd90e1ea2d613d8111` | `505163eea5ff7590f1e0c7b4b0806a2d46ac8aed7e50aa11a26adc2096f74a5f` | 75/113/1 | 34/41 |
+| part-06-prod-dedupe | `7a5d18c443506be3581a441497f98461adca615613d81d3d946e4eb8166fabb6` | `d07a8d42a86722371495f8e610a57ff0f5ee2108dd4a8103cc92e576c672980f` | `815db83c3365ce45a96148c36d8e025d365aaabba8214fa91788beaaa82fa77a` | 86/131/0 | 48/38 |
+| part-07-prod-dedupe | `f156c931c53f2c16fa8e42244b625ab346bf0ff67e5dddba3e5e2411864698cf` | `42ad44d761c0f88798cf8a74d73c6e455e09e9afa7b21cebc23ee1bd7f18bbad` | `c58b6a7e3ed422de105af67944a3a11e21050ba06f1c68ddaea341276f857b37` | 88/244/0 | 37/51 |
+| part-08-prod-dedupe | `71dabc7bb849ff67261d050cb1badbea685e43754f170a5e4cfb15b86659e98d` | `f3a7c96e1a543ed29e1620c25d561e8c94c90557bba73bdd5f60d35b75b38819` | `bc0e430f5b6244b75d74ee6d6e593e4d33e23f8f6918d2c939a75cca485134f7` | 95/113/0 | 50/45 |
+| part-09-prod-dedupe | `eed22cbd65899a6558d3edd559e1bcb9dff5386177a3ef3f5df83969b9807fb9` | `ba3232fe77686504d929646db851e847f6b45eb5263aa99fe538ee337a4955ea` | `efa3d6c26e99c85d63c0f299391bba062e1ca279a377072031848294d709d986` | 92/112/0 | 40/52 |
+| part-10-prod-dedupe | `5893675f80e88d4c60706ab9e2c54f6209ef65869255b9b9cb5b51cd8a00895e` | `d2c7d9a90073ddc22f1d7d09b956b21d8cbd9f7812546c128995228fa6ba4b61` | `d7f8150e756814ac8f2c447894d2aeb183e56a35a5a57935809c5726ecdf5c7f` | 93/90/0 | 27/66 |
+| part-11-prod-dedupe | `6d9999b8a8ea425f3069a3d43956dde73082f5a611823a8607ea597477c18d4d` | `9c10973e128e4d814f69b752ddf3eb132b269439a74ceaeadca73c353f2bf979` | `1ba7dc2506ee19f606e5f3e44bafbd7d58caeaecb2044c0e75ba5834aa801a8b` | 68/150/0 | 16/52 |
+| part-12-prod-dedupe | `68565b0c7e0c920fc848c1dbb1812739d1a193145dae13129b0624ea4401f084` | `5064923c6d7506265907fb4046267ab6d54b93308d73f069ba85899e8c84f011` | `573236c89a9eae5a7ac5cdf80cadaaa5e91d72e660cbf62afc871d1179865009` | 67/126/0 | 31/36 |
+| part-13-prod-dedupe | `757b02ffe1b6be31942369ae924723bf74eea7113bab8b9f0c09c40b547123db` | `044c7e9244f68b5179fbac3a44cc9b1a11cff2c10af4eea8c3fd26d4747a342d` | `f15909abbe017281721662a1f281d40c645fec39f903c9d6f97fb571f05b2163` | 72/302/0 | 37/35 |
+| part-14-prod-dedupe | `f296d7fc9bc64e63f7c7c2a810d91fc4b57580891436088c24b3ba0ec9cd48a0` | `1deffcad13ef1becba2e98feb0c9e4eaf777d7b9b5523dbc2663e7a36e545093` | `441bb14f64f4ff5cc83ca5fb49f075dfe345ef79d373c818ba41611f8c131aa6` | 77/528/13 | 42/35 |
+| part-15-prod-dedupe | `c90d90d767108d34d1090fc610746c631e9f351d697b6ed688bf71da140b5890` | `6322e7d90766e9c347330e77a913379d4049d6d568f5c261a8e4a41ab25232c1` | `c134178e5e1a6e947a7539108aa7bbea5681881cbb0afd46c983d4df2f202ba0` | 55/778/20 | 26/29 |
+| part-16-prod-dedupe | `96ebb4f999cdcf08b4dadfebe56455660d017c94fcf28d2e080c8cfcb6bcbcff` | `0243bdca566c7dac83611b7faaceb28db209506174d0bbbb09bc87908d6f194a` | `fc25689fa0608d6d344a8f549f0b2b9c82731bce9df38a158d89719747a93b62` | 35/383/6 | 17/18 |
+
+### 승인하는 운영 실행
+
+이 PR 병합은 다음 범위의 운영 D1 쓰기를 승인한다.
+1. 위 16개 보정 배치를 production D1의 비공개 `place_intake_batches`/`place_intake_entries`에 staging한다.
+2. 위 16개 고정 계획만 `enrollPrivatePlaceIntake`로 실행해 LINK 590건과 CREATE 669건을 비공개 검수 파이프라인에 등록한다.
+3. CREATE는 `DRAFT` 장소와 `SOURCE_REVIEW` work item만 만든다. `PUBLISHED` 장소, 공개 사진, R2 object, 외부 API 호출은 0건이다.
+4. 실패하면 같은 해시로만 재시도한다. 내용이 바뀌면 실행을 중단하고 새 PR로 다시 고정한다.
+5. rollback은 추가 공개가 없으므로 신규 DRAFT/검수 연결을 비공개 상태로 유지하거나 B09 비공개 회수 절차로 정리한다. 비공개 원본·감사 기록은 삭제하지 않는다.
