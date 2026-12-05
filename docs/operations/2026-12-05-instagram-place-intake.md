@@ -77,11 +77,11 @@
 원래 승인 해시는 운영 중복 대조 전 변환 결과였다. 실제 운영 읽기 대조에서 같은 인허가 관리번호의 중복 row와 기존 public-data license가 확인됐고, enrollment는 모든 `CANDIDATE`를 정확히 한 번씩 덮어야 하므로 원래 배치는 실행하지 않는다. 대신 원본 4,807행을 모두 보존하면서 실행 불가·중복 row만 `REVIEW`로 내린 보정 배치 16개를 아래에 고정한다. 이 보정은 공개 후보를 늘리지 않고 줄인다.
 
 - 운영 읽기 스냅샷 SHA-256: `9f8304a6bc53844729533f9d7c949ce4f7d86be062a4e086a93ec4904e27f39a`
-- 보정 후 총 row 4,807개, CANDIDATE 1,259개, REVIEW 3,505개, HIDDEN 43개
-- enrollment 계획: LINK 590개, CREATE 669개, 자동 PUBLISHED 0개
-- 제외/보류 사유: 같은 인허가 중복 207개, 기존 장소 2개, 기존 public-data 상태·이름·좌표·연결 불일치 86개
+- 보정 후 총 row 4,807개, CANDIDATE 1,258개, REVIEW 3,506개, HIDDEN 43개
+- enrollment 계획: LINK 590개, CREATE 668개, 자동 PUBLISHED 0개
+- 제외/보류 사유: 같은 인허가 중복 207개, 동일 상호·기준주소 중복 1개, 기존 장소 2개, 기존 public-data 상태·이름·좌표·연결 불일치 86개
 - LINK subject는 운영 license의 정확한 상호·주소·좌표를 사용한다. 입력 row의 지점 suffix나 부동소수점 비트 표현 차이를 임의 공개명으로 바꾸지 않으며, LINK는 기존 비공개 검수 work item에만 연결한다.
-- CREATE는 운영에 같은 인허가 관리번호가 없고 기존 장소 정규화 키가 없는 대표 row만 사용한다. 같은 관리번호의 나머지 row는 `PROD_INTAKE_PERMIT_DUPLICATE`로 내려 수동 검수에 맡긴다.
+- CREATE는 운영에 같은 인허가 관리번호가 없고 기존 장소 정규화 키가 없는 대표 row만 사용한다. 같은 관리번호 또는 같은 상호·기준주소의 나머지 row는 수동 검수에 맡긴다.
 - 운영 migration 장부에는 0053–0056, 0059–0060이 비적용으로 보이지만 0061–0065는 적용돼 있고 intake trigger/schema가 존재한다. 이들 migration은 이번 반입 경로와 무관하므로 본 승인에서 적용하지 않는다.
 - 지정 actor는 ACTIVE verified ADMIN `code-admin`이다.
 
@@ -97,7 +97,7 @@
 | part-04-prod-dedupe | `05d2b2c239c4a209e5af5709dfeecd5810eb9e2e460edce5462d4823a9911544` | `7ce6e36f9f2419f9ba82f0854789dd96fcf9daf2be35eaff5fafb565e499cb1f` | `ba2894dfe4cd1d0d0738d666c4e478185b5952582851d5a46a34100e1b888082` | 82/93/3 | 35/47 |
 | part-05-prod-dedupe | `f6d97b2578c5593ab311b07e6a6763c1ce15951afbdec6a50d08c91b8132944d` | `8a78f51652b911934fe58bd54f280b10a1199d7a10cbf4fd90e1ea2d613d8111` | `505163eea5ff7590f1e0c7b4b0806a2d46ac8aed7e50aa11a26adc2096f74a5f` | 75/113/1 | 34/41 |
 | part-06-prod-dedupe | `7a5d18c443506be3581a441497f98461adca615613d81d3d946e4eb8166fabb6` | `d07a8d42a86722371495f8e610a57ff0f5ee2108dd4a8103cc92e576c672980f` | `815db83c3365ce45a96148c36d8e025d365aaabba8214fa91788beaaa82fa77a` | 86/131/0 | 48/38 |
-| part-07-prod-dedupe | `f156c931c53f2c16fa8e42244b625ab346bf0ff67e5dddba3e5e2411864698cf` | `42ad44d761c0f88798cf8a74d73c6e455e09e9afa7b21cebc23ee1bd7f18bbad` | `c58b6a7e3ed422de105af67944a3a11e21050ba06f1c68ddaea341276f857b37` | 88/244/0 | 37/51 |
+| part-07-prod-dedupe | `e1e5dee61d8e707d748a88b485e3f480167b6567487dec2933f76dca30c1eedd` | `c441394eadea516f2f6e76c0928fcfc7db3e1f8ef73da276fb27c85845b708ab` | `1eef6bfa14f927c6b063367b61bf4cd92245cb60862d9e36b3a908ca018666f9` | 87/245/0 | 37/50 |
 | part-08-prod-dedupe | `71dabc7bb849ff67261d050cb1badbea685e43754f170a5e4cfb15b86659e98d` | `f3a7c96e1a543ed29e1620c25d561e8c94c90557bba73bdd5f60d35b75b38819` | `bc0e430f5b6244b75d74ee6d6e593e4d33e23f8f6918d2c939a75cca485134f7` | 95/113/0 | 50/45 |
 | part-09-prod-dedupe | `eed22cbd65899a6558d3edd559e1bcb9dff5386177a3ef3f5df83969b9807fb9` | `ba3232fe77686504d929646db851e847f6b45eb5263aa99fe538ee337a4955ea` | `efa3d6c26e99c85d63c0f299391bba062e1ca279a377072031848294d709d986` | 92/112/0 | 40/52 |
 | part-10-prod-dedupe | `5893675f80e88d4c60706ab9e2c54f6209ef65869255b9b9cb5b51cd8a00895e` | `d2c7d9a90073ddc22f1d7d09b956b21d8cbd9f7812546c128995228fa6ba4b61` | `d7f8150e756814ac8f2c447894d2aeb183e56a35a5a57935809c5726ecdf5c7f` | 93/90/0 | 27/66 |
@@ -112,7 +112,7 @@
 
 이 PR 병합은 다음 범위의 운영 D1 쓰기를 승인한다.
 1. 위 16개 보정 배치를 production D1의 비공개 `place_intake_batches`/`place_intake_entries`에 staging한다.
-2. 위 16개 고정 계획만 `enrollPrivatePlaceIntake`로 실행해 LINK 590건과 CREATE 669건을 비공개 검수 파이프라인에 등록한다.
+2. 위 16개 고정 계획만 `enrollPrivatePlaceIntake`로 실행해 LINK 590건과 CREATE 668건을 비공개 검수 파이프라인에 등록한다.
 3. CREATE는 `DRAFT` 장소와 `SOURCE_REVIEW` work item만 만든다. `PUBLISHED` 장소, 공개 사진, R2 object, 외부 API 호출은 0건이다.
 4. 실패하면 같은 해시로만 재시도한다. 내용이 바뀌면 실행을 중단하고 새 PR로 다시 고정한다.
 5. rollback은 추가 공개가 없으므로 신규 DRAFT/검수 연결을 비공개 상태로 유지하거나 B09 비공개 회수 절차로 정리한다. 비공개 원본·감사 기록은 삭제하지 않는다.
