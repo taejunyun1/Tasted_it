@@ -6,12 +6,12 @@
 
 B17 NAVER quota HOLD를 우회하지 않고, 이미 확보한 공식 인허가 원본과 사용자 제공 Instagram 원문이 정확히 일치하는 CREATE intake 검수 항목만 기존 수동 증거 경로로 진행한다. 이 계획은 NAVER API를 호출하지 않고, quota anchor나 legacy 카운터를 변경하지 않으며, 장소를 공개하지 않는다.
 
-승인 대상은 로컬 비공개 manifest `create-alternate-evidence-manifest.json`의 고정 252건이다.
+승인 대상은 로컬 비공개 manifest `create-alternate-evidence-manifest.json`의 고정 248건이다.
 
-- manifest SHA-256: `9e6ebb1acba12492cfb9c1e0758e7a8b6fcb4b4478f846ddff230d259776c79e`
+- manifest SHA-256: `721fdb9adb0426b4be9efc886fefaaedf48f9ca2a4d086dd223587470998967d`
 - 대상 단계: `NAVER_VERIFICATION` ACTIVE → 최대 `FINAL_APPROVAL` ACTIVE
 - 공개 실행: 없음. `FINAL_APPROVAL`에서 중지한다.
-- 대상 외 CREATE 415건과 LINK 506건: 변경하지 않는다.
+- 대상 외 CREATE 419건과 LINK 506건: 변경하지 않는다.
 
 ## 포함 조건
 
@@ -22,6 +22,7 @@ B17 NAVER quota HOLD를 우회하지 않고, 이미 확보한 공식 인허가 �
 3. 공식 인허가 원본에 동일 인허가 ID가 있고 상호·기준 주소·좌표가 production subject와 일치한다.
 4. 인허가 상태가 영업/정상이고 업태가 음식 서비스 계열이다.
 5. 통합 Instagram 원본 행이 같은 원문 URL과 인허가 ID를 가지며 `인허가상 영업`이다.
+7. 기준 주소가 GWANGJU/JEONNAM launch region(`광주`, `전남`, `전라남도`, `전남광주통합특별시` 시작)에 속한다. launch region 밖 주소는 제외한다.
 6. 현재 장소 초안의 상호·주소·좌표와 primary category가 intake subject/category와 같다.
 
 하나라도 다르면 그 항목은 건너뛴다. 누락을 맞추기 위해 production 값을 수정하지 않는다.
