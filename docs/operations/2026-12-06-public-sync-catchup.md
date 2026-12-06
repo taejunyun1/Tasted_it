@@ -10,7 +10,7 @@
 
 - 내부 운영 endpoint `POST /internal/public-sync-catchup`을 추가한다.
 - 인증은 기존 `INTERNAL_OPS_TOKEN`과 `x-internal-ops-token` header를 사용한다. 토큰 값은 저장소·PR·위키에 기록하지 않는다.
-- 요청 범위는 하나의 `sourceType`/`addressField`다. 기본은 기존 run을 이어서 처리하며, 명시적으로 `restartExhausted: true`를 보낸 경우에만 retry limit에 도달한 `FAILED` run을 취소하고 page 1부터 새 run을 시작한다. 이 재시작은 기존 인허가 row를 삭제하지 않고 기존 sync upsert로 다시 대조한다.
+- 요청 범위는 하나의 `sourceType`/`addressField`다. 기본은 기존 run을 이어서 처리하며, 명시적으로 `restartExhausted: true`를 보낸 경우에만 retry limit에 도달한 `FAILED` run을 취소하고 page 1부터 새 run을 시작한다. 진행 위치를 보존해야 할 때는 `continueExhausted: true`를 명시해 retry counter만 0으로 되돌리고 기존 `nextPage`에서 이어간다. 두 플래그는 함께 쓰지 않는다. 이 재시작은 기존 인허가 row를 삭제하지 않고 기존 sync upsert로 다시 대조한다.
 - 한 번의 HTTP 요청은 최대 3 batch, batch당 최대 5페이지로 제한한다. 즉 한 번에 최대 15페이지다.
 - batch는 항상 순차 실행한다. endpoint를 동시에 호출해도 기존 D1 lease와 같은 scope 중복 방지 fence가 실제 sync를 하나만 claim한다.
 - 모든 요청은 Worker 내부의 `DATA_GO_KR_SERVICE_KEY`를 사용한다. 호출자가 service key를 보내거나 볼 수 없게 한다.
@@ -28,7 +28,7 @@ curl -X POST "$APP_BASE_URL/internal/public-sync-catchup" \
   --data '{"sourceType":"REST_CAFE","addressField":"LOTNO_ADDR","maxPages":5,"batchCount":1}'
 ```
 
-첫 실행은 `batchCount=1` smoke로 제한한다. 응답이 `ok=true`이고 upstream 오류가 없을 때만 같은 scope에 대해 `batchCount`를 최대 3까지 늘린다. `PUBLIC_DATA_HTTP_5xx` 또는 `stopReason=FAILED`가 보이면 최소 15분 후 한 번만 재시도한다. 자동 반복 loop이나 병렬 호출은 하지 않는다. retry limit이 이미 소진된 scope는 `restartExhausted: true`를 명시한 경우에만 기존 `FAILED` run을 취소하고 새 run으로 처음부터 대조한다. 이 플래그 없이 retry counter를 직접 수정하지 않는다.
+첫 실행은 `batchCount=1` smoke로 제한한다. 응답이 `ok=true`이고 upstream 오류가 없을 때만 같은 scope에 대해 `batchCount`를 최대 3까지 늘린다. `PUBLIC_DATA_HTTP_5xx` 또는 `stopReason=FAILED`가 보이면 최소 15분 후 한 번만 재시도한다. 자동 반복 loop이나 병렬 호출은 하지 않는다. retry limit이 이미 소진된 scope는 운영자가 진행 위치를 버릴지 보존할지 명시해야 한다. 처음부터 대조할 때만 `restartExhausted: true`, 기존 `nextPage`를 보존할 때만 `continueExhausted: true`를 사용한다. 이 플래그 없이 retry counter를 직접 수정하지 않는다.
 
 ## 중단 조건과 rollback
 
