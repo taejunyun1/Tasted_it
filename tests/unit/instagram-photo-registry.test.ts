@@ -4,7 +4,7 @@ import { CURATED_INSTAGRAM_POST_COUNT, curatedInstagramPhoto, INSTAGRAM_PHOTO_FR
 describe("curated Instagram photo registry", () => {
   it("keeps the reviewed registry unique and embeddable", () => {
     const sources = INSTAGRAM_PHOTO_FRAME_SOURCES.trim().split(/\s+/u);
-    expect(CURATED_INSTAGRAM_POST_COUNT).toBe(846);
+    expect(CURATED_INSTAGRAM_POST_COUNT).toBe(1087);
     expect(sources).toEqual(["https://www.instagram.com/p/", "https://www.instagram.com/reel/"]);
   });
 
@@ -20,6 +20,16 @@ describe("curated Instagram photo registry", () => {
     });
     expect(curatedInstagramPhoto({ ...place, address: `${place.address} ` }, "true")).toBeNull();
     expect(curatedInstagramPhoto(place, "false")).toBeNull();
+  });
+  it("includes a reviewed residual CREATE intake place identity", () => {
+    expect(curatedInstagramPhoto({
+      id: "place-intake-cd016e47335f56bd9c985827",
+      name: "월하리",
+      address: "전남광주통합특별시 북구 설죽로471번길 8, 1층 (삼각동)",
+    }, "true")).toEqual({
+      postUrl: "https://www.instagram.com/p/DbsiPrrICVI/",
+      embedUrl: "https://www.instagram.com/p/DbsiPrrICVI/embed/",
+    });
   });
   it("includes a reviewed CREATE intake place identity", () => {
     expect(curatedInstagramPhoto({
