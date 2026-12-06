@@ -4,7 +4,7 @@ import * as schema from "../../db/schema";
 export type PlaceSnapshot = Record<string, Array<Record<string, unknown>>>;
 export type PlaceSnapshotScope = { workItemId?: string; sourcePlaceId?: string; targetPlaceId?: string; intakeUnitRevisionId?: string };
 const MAX_ROWS = 1000;
-const MAX_BYTES = 768 * 1024;
+const MAX_BYTES = 1024 * 1024;
 const ident = (value: string) => `"${value.replaceAll('"', '""')}"`;
 type Spec = { key: string; table: Table | string; where: string; fields?: string[]; raw?: Record<string, string>; cap?: number; array?: boolean };
 const selected = "IN (SELECT id FROM scope)";
@@ -45,7 +45,7 @@ export function placeSnapshotStatement(database: D1Database, input: PlaceSnapsho
   ];
   if (publishing) {
     specs.push(
-      { key: "catalog", table: schema.places, where: "1", fields: ["id", "name", "address", "latitude", "longitude", "slug"], cap: 2000, array: true },
+      { key: "catalog", table: schema.places, where: "1", fields: ["id", "name", "address", "latitude", "longitude", "slug"], cap: 3000, array: true },
       { key: "intakeLinks", table: schema.placeIntakeReviewLinks, where: "work_item_id=(SELECT work_id FROM ctx)",
         fields: ["batchId", "position", "mode", "subjectName", "subjectAddress", "subjectLatitude", "subjectLongitude"] },
       { key: "intakeEntries", table: "place_intake_entries",
