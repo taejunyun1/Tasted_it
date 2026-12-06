@@ -25,7 +25,7 @@
 1. manifest 파일 bytes SHA-256이 위 값과 같은지 확인한다.
 2. `execute-residual-duplicates.mts` dry-run에서 4건의 상태와 duplicate candidate가 예상과 같은지 확인한다.
 3. 쓰기 실행은 한 번만 수행한다.
-   - 중복 2건은 `resolveReviewDuplicates`로 판정을 남긴 뒤 `preparePlaceAdminOperation` + `commitPlaceAdminOperation`의 `MERGE`를 실행한다.
+   - 중복 2건은 `resolveReviewDuplicates`로 판정을 남기고 `advancePlaceReviewWorkItems`로 `FINAL_APPROVAL`까지 진행한 뒤 `preparePlaceAdminOperation` + `commitPlaceAdminOperation`의 `MERGE`를 실행한다.
    - 중복 아님 2건은 `advancePlaceReviewWorkItems`로 `FINAL_APPROVAL`까지 진행한다.
    - 화이트셔츠 커피는 `correctFinalReviewItemCategories`로 `cat-cafe-shop`을 적용한다.
    - 중복 아님 2건은 `preparePlaceAdminOperation` + `commitPlaceAdminOperation`의 `PUBLISH`로 개별 공개한다.
