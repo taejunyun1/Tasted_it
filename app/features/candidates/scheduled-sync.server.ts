@@ -1,7 +1,7 @@
 import { asc, inArray } from "drizzle-orm";
 import { createDb } from "../../db/client.server";
 import { publicDataSyncRuns } from "../../db/schema";
-import { describePublicSync, syncPublicDataBatch, type AddressField } from "./sync.server";
+import { defaultPublicSyncRetrySleep, describePublicSync, syncPublicDataBatch, type AddressField } from "./sync.server";
 import type { PublicDataSource } from "./public-data";
 import { assertNaverLocalSearchEnabled, createNaverLocalSearchAdapter } from "./naver-local-search.server";
 import { verifyPendingCandidatesWithNaver } from "./naver-pending-candidate-verification.server";
@@ -29,7 +29,7 @@ export async function runScheduledCandidateSync(env: Env & { DATA_GO_KR_SERVICE_
   const resume = selectPublicSyncResume(pending, now, describePublicSync);
   const job = resume ? { sourceType: resume.sourceType as PublicDataSource, addressField: resume.addressField as AddressField }
     : jobs[new Date().getUTCDate() % jobs.length];
-  const result = await syncPublicDataBatch(db, { serviceKey: env.DATA_GO_KR_SERVICE_KEY, ...job,
+  const result = await syncPublicDataBatch(db, { serviceKey: env.DATA_GO_KR_SERVICE_KEY, retrySleep: defaultPublicSyncRetrySleep, ...job,
     ...(resume ? { runId: resume.id } : {}), maxPages: 5 });
   // Only a claimed, non-cancelled public-data batch reaches these follow-ups.
   // NAVER verification and automatic review have separate controls; cancelling

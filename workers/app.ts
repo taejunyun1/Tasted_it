@@ -10,6 +10,7 @@ import { isRsiCron } from "../app/features/operations/rsi-self-check";
 import { createDb } from "../app/db/client.server";
 import { cleanupPilotPhotos } from "../app/features/ratings/student-review-pilot-photo.server";
 import { handleIntakeNaverVerificationRequest } from "../app/features/operations/intake-naver-verification.server";
+import { handlePublicSyncCatchupRequest } from "../app/features/operations/public-sync-catchup.server";
 import { handleRsiOnDemandRequest, runScheduledRsiSelfCheck } from "../app/features/operations/rsi-self-check.server";
 
 const requestHandler = createRequestHandler(
@@ -25,6 +26,8 @@ export default withDeploymentFence<Env & Pick<Cloudflare.Env,
     if (rsi) return withSecurityHeaders(rsi, request);
     const intakeNaver = await handleIntakeNaverVerificationRequest(request, env);
     if (intakeNaver) return withSecurityHeaders(intakeNaver, request);
+    const publicSyncCatchup = await handlePublicSyncCatchupRequest(request, env);
+    if (publicSyncCatchup) return withSecurityHeaders(publicSyncCatchup, request);
     return withSecurityHeaders(await requestHandler(request), request, env.POI_INSTAGRAM_PHOTO_ENABLED, {
       threads: env.POI_THREADS_PHOTO_ENABLED,
       youtube: env.POI_YOUTUBE_VISUAL_ENABLED,
