@@ -38,14 +38,14 @@
 		"proj4": "^2.21.0",
 		"react": "^19.2.7",
 		"react-dom": "^19.2.7",
-		"react-router": "^8",
+		"react-router": "^8.5.3",
 		"zod": "^4.6.6"
 	},
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "^1.50.0",
 		"@cloudflare/vitest-pool-workers": "^0.20.1",
 		"@playwright/test": "^1.62.1",
-		"@react-router/dev": "^8",
+		"@react-router/dev": "^8.5.3",
 		"@tailwindcss/vite": "^4.2.2",
 		"@types/node": "^22.20.1",
 		"@types/react": "^19.2.14",
