@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 
 import type { AppDb } from "../../db/client.server";
 import { createDb } from "../../db/client.server";
@@ -86,6 +86,14 @@ export async function runIntakeNaverVerification(db: AppDb, input: VerifyRequest
       failed += result.failed;
       skipped += result.skipped.length;
     }
+  }
+
+  // A verification attempt is operational work even when the item cannot advance.
+  // Touching only updatedAt rotates NO_MATCH/AMBIGUOUS items behind unattempted
+  // intake rows; it does not change stageVersion or weaken any review gate.
+  if (targets.length) {
+    await db.update(placeReviewWorkItems).set({ updatedAt: input.now })
+      .where(inArray(placeReviewWorkItems.id, targets.map((target) => target.id)));
   }
 
   const summary = {
