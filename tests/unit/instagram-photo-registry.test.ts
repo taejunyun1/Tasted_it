@@ -4,7 +4,7 @@ import { curatedInstagramPhoto, INSTAGRAM_PHOTO_FRAME_SOURCES } from "../../app/
 describe("curated Instagram photo registry", () => {
   it("keeps the reviewed registry unique and embeddable", () => {
     const sources = INSTAGRAM_PHOTO_FRAME_SOURCES.trim().split(/\s+/u);
-    expect(sources).toHaveLength(123);
+    expect(sources).toHaveLength(364);
     expect(sources.every((url) => /^https:\/\/www\.instagram\.com\/(?:p|reel)\/[A-Za-z0-9_-]+\/embed\/$/u.test(url))).toBe(true);
   });
 
@@ -20,5 +20,15 @@ describe("curated Instagram photo registry", () => {
     });
     expect(curatedInstagramPhoto({ ...place, address: `${place.address} ` }, "true")).toBeNull();
     expect(curatedInstagramPhoto(place, "false")).toBeNull();
+  });
+  it("includes a reviewed CREATE intake place identity", () => {
+    expect(curatedInstagramPhoto({
+      id: "place-intake-1c0da662a0dd398d4f837e34",
+      name: "보광옥",
+      address: "전남광주통합특별시 동구 충장로46번길 16 (충장로5가,69-2)",
+    }, "true")).toEqual({
+      postUrl: "https://www.instagram.com/p/DaEdFWbSFCM/",
+      embedUrl: "https://www.instagram.com/p/DaEdFWbSFCM/embed/",
+    });
   });
 });
