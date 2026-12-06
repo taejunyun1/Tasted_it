@@ -8,7 +8,7 @@ B17 NAVER quota HOLD를 우회하지 않고, 공식 인허가 원본과 사용�
 
 승인 대상은 로컬 비공개 manifest `link-alternate-evidence-manifest.json`의 고정 486건이다.
 
-- manifest SHA-256: `4415394465a07b456763548cd634766454783b5300bca94c6c96e6fa729b64e6`
+- manifest SHA-256: `76992017b80f3cdba94919c99fd4e2c07f74041be5cea5bd1c1013a57b28253f`
 - 대상 단계: `NAVER_VERIFICATION` ACTIVE → 최대 `FINAL_APPROVAL` ACTIVE
 - 공개 실행: 없음. `FINAL_APPROVAL`에서 중지한다.
 - strict identity 검증에 실패한 LINK 20건과 대상 외 CREATE 검수 항목: 변경하지 않는다.
