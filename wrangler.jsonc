@@ -28,7 +28,9 @@
 		// sync 완료 후 검수 파이프라인 자동 진행. 공개(5단계)는 항상 사람. 끄려면 "false".
 		"REVIEW_AUTO_PIPELINE_ENABLED": "true",
 		// RSI 자검. 기존 maintenance Promise.all에 넣지 않음. 끄려면 "false".
-		"RSI_CLOUDFLARE_ENABLED": "true"
+		"RSI_CLOUDFLARE_ENABLED": "true",
+		// 검수된 Instagram 원문 embed만 장소 상세에 표시. 끄려면 "false".
+		"POI_INSTAGRAM_PHOTO_ENABLED": "true"
 	},
 	"d1_databases": [
 		{
