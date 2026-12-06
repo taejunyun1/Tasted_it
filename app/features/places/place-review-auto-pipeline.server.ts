@@ -16,7 +16,7 @@ export const AUTO_PIPELINE_ACTOR_ID = "auto-pipeline";
  * still draining more than a single candidate per run. */
 const NAVER_VERIFY_FLIGHT = 5;
 
-async function ensureAutoPipelineActor(db: AppDb, now: string) {
+export async function ensureAutoPipelineActor(db: AppDb, now: string) {
   const existing = await db.query.users.findFirst({ where: eq(users.id, AUTO_PIPELINE_ACTOR_ID) });
   if (existing) return;
   await db.insert(users).values({

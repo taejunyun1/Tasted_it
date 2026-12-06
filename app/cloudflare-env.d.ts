@@ -33,6 +33,7 @@ declare namespace Cloudflare {
     REVIEW_AUTO_PIPELINE_ENABLED: string;
     RSI_CLOUDFLARE_ENABLED: string;
     RSI_CHECK_TOKEN: string;
+    INTERNAL_OPS_TOKEN?: string;
     REVIEW_PHOTOS: R2Bucket;
     POI_MEDIA_PUBLIC_ENABLED?: string;
     CST_STUDENT_PILOT?: string;
