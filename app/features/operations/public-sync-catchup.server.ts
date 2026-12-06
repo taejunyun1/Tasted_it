@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
+import { and, eq, gte, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { createDb, type AppDb } from "../../db/client.server";
 import { adminAuditLogs, publicDataSyncRuns } from "../../db/schema";
-import { defaultPublicSyncRetrySleep, describePublicSync, findResumablePublicSync, PUBLIC_SYNC_MAX_PAGES, publicSyncScope, syncPublicDataBatch } from "../candidates/sync.server";
+import { defaultPublicSyncRetrySleep, describePublicSync, findResumablePublicSync, PUBLIC_SYNC_MAX_FAILURES, PUBLIC_SYNC_MAX_PAGES, publicSyncScope, syncPublicDataBatch, type PublicSyncRun } from "../candidates/sync.server";
 import { INTERNAL_OPS_TOKEN_HEADER } from "./intake-naver-verification.server";
 import { rsiTokensMatch } from "./rsi-self-check.server";
 
@@ -14,6 +14,7 @@ export const PUBLIC_SYNC_CATCHUP_BATCH_DELAY_MS = 1_000;
 const payloadSchema = publicSyncScope.extend({
   maxPages: z.number().int().min(1).max(PUBLIC_SYNC_MAX_PAGES).default(PUBLIC_SYNC_MAX_PAGES),
   batchCount: z.number().int().min(1).max(PUBLIC_SYNC_CATCHUP_MAX_BATCHES).default(1),
+  restartExhausted: z.boolean().default(false),
 });
 
 type PublicSyncCatchupEnv = Pick<Env, "DB"> & {
@@ -73,7 +74,29 @@ export async function runPublicSyncCatchup(db: AppDb, input: CatchupPayload & {
   }> = [];
   let stopReason: "COMPLETED" | "FAILED" | "CLAIM_LOST" | "BATCH_LIMIT" = "BATCH_LIMIT";
   let errorCode: string | null = null;
-  let lastRun: Awaited<ReturnType<typeof findResumablePublicSync>> = await findResumablePublicSync(db, input);
+  let lastRun: PublicSyncRun | undefined = await findResumablePublicSync(db, input);
+  let restartedFromRunId: string | null = null;
+
+  if (input.restartExhausted && lastRun?.status === "FAILED" && lastRun.retryCount >= PUBLIC_SYNC_MAX_FAILURES && !lastRun.leaseId) {
+    const restartAt = input.now ?? new Date().toISOString();
+    const cancelled = await db.update(publicDataSyncRuns).set({
+      status: "CANCELLED",
+      cancelRequestedAt: restartAt,
+      finishedAt: restartAt,
+      leaseId: null,
+      leaseExpiresAt: null,
+      updatedAt: restartAt,
+    }).where(and(
+      eq(publicDataSyncRuns.id, lastRun.id),
+      eq(publicDataSyncRuns.status, "FAILED"),
+      gte(publicDataSyncRuns.retryCount, PUBLIC_SYNC_MAX_FAILURES),
+      isNull(publicDataSyncRuns.leaseId),
+      isNull(publicDataSyncRuns.cancelRequestedAt),
+    )).returning({ id: publicDataSyncRuns.id });
+    if (cancelled.length !== 1) throw new Error("PUBLIC_SYNC_RESTART_UNAVAILABLE");
+    restartedFromRunId = lastRun.id;
+    lastRun = undefined;
+  }
 
   for (let batch = 1; batch <= input.batchCount; batch += 1) {
     try {
@@ -116,6 +139,7 @@ export async function runPublicSyncCatchup(db: AppDb, input: CatchupPayload & {
     executedBatches: batches.length,
     stopReason,
     errorCode,
+    restartedFromRunId,
     fetched: batches.reduce((sum, batch) => sum + batch.fetched, 0),
     inserted: batches.reduce((sum, batch) => sum + batch.inserted, 0),
     updated: batches.reduce((sum, batch) => sum + batch.updated, 0),

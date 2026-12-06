@@ -83,6 +83,53 @@ describe("controlled public sync catch-up", () => {
     expect((await db.select().from(publicDataSyncRuns)).length).toBe(1);
   });
 
+
+  it("restarts only an explicitly exhausted failed scope by cancelling it and starting a fresh idempotent run", async () => {
+    const db = createDb(env.DB);
+    const oldRunId = crypto.randomUUID();
+    await db.insert(publicDataSyncRuns).values({
+      id: oldRunId,
+      sourceType: "REST_CAFE",
+      regionCode: "GWANGJU_JEONNAM",
+      addressField: "LOTNO_ADDR",
+      status: "FAILED",
+      nextPage: 47,
+      totalCount: 28437,
+      retryCount: 3,
+      attempts: 12,
+      startedAt: now,
+      finishedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const seenPages: number[] = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const pageNo = Number(new URL(String(input)).searchParams.get("pageNo"));
+      seenPages.push(pageNo);
+      return page([item(pageNo)], 100);
+    });
+
+    const blocked = await runPublicSyncCatchup(db, {
+      serviceKey: "key", sourceType: "REST_CAFE", addressField: "LOTNO_ADDR", maxPages: 1, batchCount: 1,
+      fetcher: fetcher as typeof fetch, retrySleep: async () => {}, batchSleep: async () => {}, now,
+    });
+    expect(blocked).toMatchObject({ stopReason: "CLAIM_LOST", restartedFromRunId: null });
+    expect(fetcher).not.toHaveBeenCalled();
+
+    const restarted = await runPublicSyncCatchup(db, {
+      serviceKey: "key", sourceType: "REST_CAFE", addressField: "LOTNO_ADDR", maxPages: 1, batchCount: 1,
+      restartExhausted: true,
+      fetcher: fetcher as typeof fetch, retrySleep: async () => {}, batchSleep: async () => {}, now,
+    });
+
+    expect(restarted).toMatchObject({ stopReason: "COMPLETED", restartedFromRunId: oldRunId, fetched: 1, inserted: 1 });
+    expect(seenPages).toEqual([1]);
+    expect(restarted.run?.runId).not.toBe(oldRunId);
+    const runs = await db.select().from(publicDataSyncRuns);
+    expect(runs.find((run) => run.id === oldRunId)).toMatchObject({ status: "CANCELLED", retryCount: 3, nextPage: 47 });
+    expect(runs.find((run) => run.id !== oldRunId)).toMatchObject({ status: "COMPLETED", retryCount: 0, nextPage: 2 });
+  });
+
   it("hides the endpoint without a valid token and rejects malformed authorized payloads", async () => {
     const testEnv = { ...env, INTERNAL_OPS_TOKEN: "internal-token", DATA_GO_KR_SERVICE_KEY: "service-key" };
     const unauthenticated = await handlePublicSyncCatchupRequest(new Request(`https://example.test${PUBLIC_SYNC_CATCHUP_PATH}`, {
