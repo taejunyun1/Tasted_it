@@ -744,6 +744,44 @@ export function excludePlaceReviewItems(db: AppDb, input: {
   return changeReviewItemStatus(db, { ...input, status: "EXCLUDED", action: "PLACE_REVIEW_EXCLUDE" });
 }
 
+/** Creates a fresh bounded recheck instead of rewriting the historical exclusion. */
+export async function reopenExcludedPlaceReviewItem(db: AppDb, input: {
+  workItemId: string;
+  reopenedWorkItemId?: string;
+  actorUserId: string;
+  reason: string;
+  now: string;
+}) {
+  const reason = input.reason.trim();
+  if (!hasManualReviewEvidence(reason)) throw new Error("REOPEN_REASON_REQUIRED");
+  const original = await db.query.placeReviewWorkItems.findFirst({ where: eq(placeReviewWorkItems.id, input.workItemId) });
+  if (!original || original.status !== "EXCLUDED") throw new Error("REVIEW_ITEM_NOT_EXCLUDED");
+  if (!original.placeId) throw new Error("REOPEN_PLACE_REQUIRED");
+  const place = await db.query.places.findFirst({ where: eq(places.id, original.placeId) });
+  if (!place) throw new Error("REOPEN_PLACE_MISSING");
+  if (place.status !== "DRAFT" && place.status !== "HIDDEN") throw new Error("REOPEN_PLACE_STATUS_INVALID");
+  const active = await db.query.placeReviewWorkItems.findFirst({ where: and(
+    eq(placeReviewWorkItems.placeId, original.placeId),
+    inArray(placeReviewWorkItems.status, ["ACTIVE", "ON_HOLD"]),
+  ) });
+  if (active) throw new Error("ACTIVE_REVIEW_EXISTS");
+  const values = {
+    ...newReviewWorkItemValues({ placeId: original.placeId, sourceKind: "LIVENESS_RECHECK", now: input.now }),
+    id: input.reopenedWorkItemId ?? crypto.randomUUID(),
+  };
+  await db.batch([
+    db.insert(placeReviewWorkItems).values(values),
+    db.insert(adminAuditLogs).values({
+      id: crypto.randomUUID(), actorUserId: input.actorUserId, action: "PLACE_REVIEW_EXCLUSION_REOPENED",
+      targetType: "PLACE_REVIEW_WORK_ITEM", targetId: values.id,
+      beforeState: JSON.stringify({ workItemId: original.id, stage: original.stage, status: original.status, holdCode: original.holdCode, holdNote: original.holdNote }),
+      afterState: JSON.stringify({ workItemId: values.id, sourceKind: values.sourceKind, stage: values.stage, status: values.status, reason }),
+      createdAt: input.now,
+    }),
+  ]);
+  return { workItemId: values.id, placeId: original.placeId, sourceWorkItemId: original.id };
+}
+
 type AutoNonFoodSkipCode = "NOT_ACTIVE" | "NOT_SOURCE_REVIEW" | "NOT_NON_FOOD" | "STALE_WORK_ITEM";
 
 export async function autoExcludeNonFoodReviewItems(db: AppDb, input: {

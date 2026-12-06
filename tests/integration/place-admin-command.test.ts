@@ -473,6 +473,25 @@ describe("single-place administrative operations", () => {
     expect(committed).toMatchObject({ result: { change: "PUBLISH", targetId: linked[0]!.place_id } });
   });
 
+  it("does not treat a hidden duplicate as open after it was absorbed into the publish target", async () => {
+    const actor = await admin(), target = await publication(actor.actorUserId);
+    const sourcePlaceId = await place("HIDDEN");
+    const targetPlace = await placeRow(target.id) as Record<string, unknown>;
+    await env.DB.prepare("UPDATE places SET name=?,address=?,latitude=?,longitude=? WHERE id=?")
+      .bind(targetPlace.name, targetPlace.address, targetPlace.latitude, targetPlace.longitude, sourcePlaceId).run();
+    const publish = { change: "PUBLISH" as const, workItemId: target.workItemId, reason: "" };
+    await expect(preparePlaceAdminOperation(env.DB, { ...actor, command: publish })).rejects.toThrow("PLACE_ADMIN_NOT_ELIGIBLE");
+
+    const merge = await preparePlaceAdminOperation(env.DB, { ...actor, command: { change: "MERGE", sourcePlaceId, targetPlaceId: target.id, reason } });
+    await commitPlaceAdminOperation(env.DB, { ...actor, operationId: merge.operationId });
+
+    const prepared = await preparePlaceAdminOperation(env.DB, { ...actor, command: publish });
+    await commitPlaceAdminOperation(env.DB, { ...actor, operationId: prepared.operationId });
+    expect(await placeRow(target.id)).toMatchObject({ status: "PUBLISHED" });
+    expect(await placeRow(sourcePlaceId)).toMatchObject({ status: "HIDDEN" });
+    expect(await workItemRow(target.workItemId)).toMatchObject({ status: "COMPLETED" });
+  });
+
   it("completes a final review work item when a confirmed merge executes its MERGE resolution", async () => {
     const actor = await admin(), fixture = await mergeFixture();
     const item = newReviewWorkItemValues({ placeId: fixture.sourcePlaceId, sourceKind: "PLACE_SUGGESTION", now });

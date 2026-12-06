@@ -57,11 +57,26 @@ async function impact(rows: PlaceSnapshot, command: PlaceAdminCommand, targetId:
     now: caller.now, publishedCategoryId: valid ? String(valid.category.id) : undefined, publishedLicenseId: valid?.license ? String(valid.license.id) : undefined,
     linkedLicenseId: linked ? String(linked.license.id) : undefined });
 }
+function absorbedMergedPlaceIds(rows: PlaceSnapshot, item: Record<string, unknown>) {
+  const placeId = typeof item.placeId === "string" ? item.placeId : null;
+  const absorbed = new Set<string>();
+  if (!placeId) return absorbed;
+  for (const revision of rows.mergeRevisions ?? []) {
+    if (revision.placeId !== placeId || revision.action !== "MERGE") continue;
+    try {
+      const after = JSON.parse(String(revision.afterJson ?? "{}")) as { absorbedPlaceId?: unknown };
+      if (typeof after.absorbedPlaceId === "string") absorbed.add(after.absorbedPlaceId);
+    } catch { }
+  }
+  return absorbed;
+}
+
 function duplicateOpen(rows: PlaceSnapshot, item: Record<string, unknown>, subject: { name: string; address: string; latitude: number; longitude: number }) {
   if (classifyChainStore(subject.name)) return false;
   const address = (value: string) => value.normalize("NFKC").toLocaleLowerCase("ko-KR").replace(/[^0-9a-z가-힣]/gu, "");
+  const absorbed = absorbedMergedPlaceIds(rows, item);
   return rows.catalog.some((candidate) => {
-    if (candidate.id === item.placeId || classifyChainStore(String(candidate.name)) || normalizePlaceName(String(candidate.name)) !== normalizePlaceName(subject.name)) return false;
+    if (candidate.id === item.placeId || absorbed.has(String(candidate.id)) || classifyChainStore(String(candidate.name)) || normalizePlaceName(String(candidate.name)) !== normalizePlaceName(subject.name)) return false;
     const radians = Math.PI / 180, lat = (Number(candidate.latitude) - subject.latitude) * radians, lon = (Number(candidate.longitude) - subject.longitude) * radians;
     const a = Math.sin(lat / 2) ** 2 + Math.cos(subject.latitude * radians) * Math.cos(Number(candidate.latitude) * radians) * Math.sin(lon / 2) ** 2;
     const near = address(String(candidate.address)) === address(subject.address) || 6_371_000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) <= 100;

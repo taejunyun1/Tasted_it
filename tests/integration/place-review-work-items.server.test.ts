@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createDb } from "../../app/db/client.server";
 import { adminAuditLogs, businessLicenses, naverLocalCategoryVerifications, placeLivenessStates, placeReviewWorkItems, places, users } from "../../app/db/schema";
-import { advancePlaceReviewWorkItems, autoExcludeNonFoodReviewItems, excludePlaceReviewItems, geocodeMissingReviewCoords, holdPlaceReviewItems, newReviewWorkItemValues, sweepConfidentReviewStage, updateReviewItemAddresses } from "../../app/features/places/place-review-work-items.server";
+import { advancePlaceReviewWorkItems, autoExcludeNonFoodReviewItems, excludePlaceReviewItems, geocodeMissingReviewCoords, holdPlaceReviewItems, newReviewWorkItemValues, reopenExcludedPlaceReviewItem, sweepConfidentReviewStage, updateReviewItemAddresses } from "../../app/features/places/place-review-work-items.server";
 import { AUTO_PIPELINE_ACTOR_ID, runAutoReviewPipeline } from "../../app/features/places/place-review-auto-pipeline.server";
 
 const now = "2026-08-15T12:00:00.000Z";
@@ -236,4 +236,45 @@ describe("place review work item transitions", () => {
     await expect(db.query.placeLivenessStates.findFirst({ where: eq(placeLivenessStates.placeId, placeId) }))
       .resolves.toBeUndefined();
   });
+  it("reopens an excluded place item as a fresh bounded liveness recheck", async () => {
+    const db = createDb(env.DB);
+    const suffix = crypto.randomUUID();
+    const actorUserId = `review-actor-${suffix}`;
+    const placeId = `review-place-${suffix}`;
+    const reopenedWorkItemId = `review-reopened-${suffix}`;
+    await db.insert(users).values({
+      id: actorUserId, email: `${actorUserId}@example.test`, displayName: "검수 관리자", role: "ADMIN",
+      passwordHash: null, passwordSalt: null, emailVerifiedAt: now, createdAt: now, updatedAt: now,
+    });
+    await db.insert(places).values({
+      id: placeId, slug: placeId, name: "검수 장소", status: "DRAFT", address: "광주광역시 동구 서석로 1",
+      neighborhood: "서석동", latitude: 35.146, longitude: 126.923, searchText: "검수 장소", createdAt: now, updatedAt: now,
+    });
+    const original = newReviewWorkItemValues({ placeId, sourceKind: "PLACE_SUGGESTION", now });
+    await db.insert(placeReviewWorkItems).values({
+      ...original, stage: "NAVER_VERIFICATION", status: "EXCLUDED", stageVersion: 1,
+      holdCode: "ADMIN_REVIEW_EXCLUDE", holdNote: "폐업으로 보였으나 재확인이 필요합니다.",
+    });
+
+    await expect(reopenExcludedPlaceReviewItem(db, {
+      workItemId: original.id, reopenedWorkItemId, actorUserId, reason: "짧은 사유", now,
+    })).rejects.toThrow("REOPEN_REASON_REQUIRED");
+
+    await expect(reopenExcludedPlaceReviewItem(db, {
+      workItemId: original.id, reopenedWorkItemId, actorUserId,
+      reason: "공공 인허가와 최근 영업 근거가 확인되어 기존 폐업 추정 제외를 재검수합니다.", now,
+    })).resolves.toEqual({ workItemId: reopenedWorkItemId, placeId, sourceWorkItemId: original.id });
+
+    await expect(db.query.placeReviewWorkItems.findFirst({ where: eq(placeReviewWorkItems.id, original.id) }))
+      .resolves.toMatchObject({ status: "EXCLUDED", stage: "NAVER_VERIFICATION" });
+    await expect(db.query.placeReviewWorkItems.findFirst({ where: eq(placeReviewWorkItems.id, reopenedWorkItemId) }))
+      .resolves.toMatchObject({ sourceKind: "LIVENESS_RECHECK", stage: "SOURCE_REVIEW", status: "ACTIVE", stageVersion: 0, placeId });
+    await expect(db.query.adminAuditLogs.findFirst({ where: eq(adminAuditLogs.targetId, reopenedWorkItemId) }))
+      .resolves.toMatchObject({ action: "PLACE_REVIEW_EXCLUSION_REOPENED", actorUserId });
+    await expect(reopenExcludedPlaceReviewItem(db, {
+      workItemId: original.id, actorUserId,
+      reason: "같은 장소를 다시 열면 안 되므로 중복 활성 검수를 거부하는지 확인합니다.", now,
+    })).rejects.toThrow("ACTIVE_REVIEW_EXISTS");
+  });
+
 });
