@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createDb } from "../../db/client.server";
 import { publicDataSyncRuns } from "../../db/schema";
 import { commitAdminOperation, getVerifiedAdminOperation, prepareAdminOperation } from "../operations/admin-operation.server";
-import { describePublicSync, findResumablePublicSync, PUBLIC_SYNC_MAX_FAILURES, publicSyncScope, syncPublicDataBatch } from "./sync.server";
+import { defaultPublicSyncRetrySleep, describePublicSync, findResumablePublicSync, PUBLIC_SYNC_MAX_FAILURES, publicSyncScope, syncPublicDataBatch } from "./sync.server";
 
 type Operator = { actorUserId: string; sessionId: string; now: string };
 const actionSchema = z.enum(["START", "RESUME", "CANCEL"]);
@@ -79,7 +79,7 @@ export async function commitPublicSyncOperation(database: D1Database, input: Ope
   if (accepted.action !== "CANCEL") {
     // The same receipt can recover a pre-execution lost response, but it can
     // never start the next batch after its original attempt has been claimed.
-    try { await syncPublicDataBatch(db, { ...accepted, serviceKey: options.serviceKey, fetcher: options.fetcher, expectedAttempts: accepted.observedAttempts }); }
+    try { await syncPublicDataBatch(db, { ...accepted, serviceKey: options.serviceKey, fetcher: options.fetcher, expectedAttempts: accepted.observedAttempts, retrySleep: defaultPublicSyncRetrySleep }); }
     catch { /* Durable job state, not the transport result, is shown below. */ }
   }
   const run = await db.query.publicDataSyncRuns.findFirst({ where: eq(publicDataSyncRuns.id, accepted.runId) });

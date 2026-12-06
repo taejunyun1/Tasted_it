@@ -10,6 +10,10 @@ import { buildPublicDataUrl, normalizePublicDataItem, parsePublicDataResponse, p
 export const PUBLIC_SYNC_MAX_PAGES = 5;
 export const PUBLIC_SYNC_MAX_FAILURES = 3;
 export const PUBLIC_SYNC_LEASE_MS = 120_000;
+export const PUBLIC_SYNC_RETRY_BACKOFF_MS = [1_000, 3_000] as const;
+export function defaultPublicSyncRetrySleep(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
 export const publicSyncScope = z.object({
   sourceType: z.enum(["GENERAL_RESTAURANT", "REST_CAFE", "BAKERY", "ENTERTAINMENT_BAR"]),
   addressField: z.enum(["ROAD_NM_ADDR", "LOTNO_ADDR"]),
@@ -46,6 +50,7 @@ function safeError(error: unknown) {
 export async function syncPublicDataBatch(db: AppDb, input: {
   serviceKey: string; sourceType: PublicDataSource; regionCode?: "GWANGJU_JEONNAM"; addressField: AddressField;
   fetcher?: typeof fetch; maxPages?: number; now?: string; runId?: string; expectedAttempts?: number;
+  retrySleep?: (ms: number) => Promise<void>;
 }) {
   const scope = publicSyncScope.parse(input);
   if (!input.serviceKey.trim()) throw new Error("DATA_GO_KR_SERVICE_KEY_REQUIRED");
@@ -107,6 +112,7 @@ export async function syncPublicDataBatch(db: AppDb, input: {
           { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
           if (response.ok || response.status < 500 || attempt === 2) break;
         } catch { if (attempt === 2) throw new Error("PUBLIC_DATA_SYNC_FAILED"); }
+        if (attempt < 2 && input.retrySleep) await input.retrySleep(PUBLIC_SYNC_RETRY_BACKOFF_MS[attempt] ?? PUBLIC_SYNC_RETRY_BACKOFF_MS.at(-1)!);
       }
       if (!response?.ok) throw new Error(`PUBLIC_DATA_HTTP_${response?.status ?? 503}`);
       const parsed = parsePublicDataResponse(await response.json());

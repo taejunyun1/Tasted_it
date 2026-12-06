@@ -19,7 +19,7 @@ const AUDIT_NAMES: Record<string, string> = {
   POI_MEDIA_IDENTITY_WITHDRAWN: "장소 정보 변경으로 사진 회수",
   APPROVE_CANDIDATE: "후보 승인", REJECT_CANDIDATE: "후보 반려", PLACE_REVIEW_PUBLISH: "장소 공개",
   PLACE_REVIEW_HOLD: "장소 검수 보류", PLACE_REVIEW_EXCLUDE: "장소 제외", RSI_SELF_CHECK: "서비스 경로 점검",
-  EMAIL_DOMAIN_REPAIR: "발신 도메인 작업", RESOLVE_OPERATIONAL_ALERT: "운영 경보 처리",
+  EMAIL_DOMAIN_REPAIR: "발신 도메인 작업", RESOLVE_OPERATIONAL_ALERT: "운영 경보 처리", PUBLIC_SYNC_CATCHUP: "공공데이터 catch-up",
   ADMIN_AUDIT_EXPORT: "감사 목록 CSV 생성",
   EMAIL_DOMAIN_OBSERVED: "메일 도메인 상태 관측", EMAIL_DOMAIN_REQUEST_RESULT: "메일 도메인 요청 결과",
 };
