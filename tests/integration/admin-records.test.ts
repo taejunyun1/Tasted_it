@@ -70,7 +70,7 @@ describe("admin minimal records export", () => {
     const result = await loader({ request: new Request("https://records.test/admin/records", { headers: { Cookie: `retaste_session=${admin.sessionId}` } }) } as never);
     expect(result.data.documents).toEqual(await readPolicyVersions());
     expect(result.data.documents.map((doc) => [doc.href, doc.status, doc.effectiveDate])).toEqual([
-      ["/privacy", "출시 전 검토본", null], ["/terms", "출시 전 검토본", null],
+      ["/privacy", "운영자 확정 시행본", "2026-12-06"], ["/terms", "운영자 확정 시행본", "2026-12-06"],
     ]);
     for (const doc of result.data.documents) expect(doc.sourceHash).toMatch(/^[a-f0-9]{64}$/);
     expect(result.data.unresolved.join(" ")).toContain("실제 운영주체");

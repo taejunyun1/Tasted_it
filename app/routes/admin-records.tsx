@@ -103,7 +103,7 @@ export default function AdminRecords({ loaderData: state, actionData }: Route.Co
       <p><Link to="/admin/activity">감사·작업 이력 조회</Link></p>
     </section>
     <section className="admin-records__section" aria-labelledby="policy-title">
-      <h2 id="policy-title">정책 문서 버전·초안</h2>
+      <h2 id="policy-title">정책 문서 버전</h2>
       <p>아래 링크는 현재 서비스 코드에 포함된 원문입니다. 변경 초안은 저장소의 해당 파일을 수정한 PR에서 검토하며, 이 화면은 문안을 편집하거나 시행하지 않습니다.</p>
       <div className="admin-records__documents">{state.documents.map((document) => <article key={document.id}>
         <h3>{document.title}</h3><p className="admin-home__state">{document.status}</p>
