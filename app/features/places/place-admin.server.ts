@@ -17,6 +17,7 @@ import { calculatePlaceAdminImpact } from "./place-admin-impact.server";
 
 type Caller = { actorUserId: string; sessionId: string; now: string };
 type PublishCommand = Extract<PlaceAdminCommand, { change: "PUBLISH" }>;
+type LinkExistingCommand = Extract<PlaceAdminCommand, { change: "LINK_EXISTING" }>;
 const payloadSchema = z.object({ command: placeAdminCommandSchema, digest: z.string().regex(/^[a-f0-9]{64}$/),
   scope: z.object({ workItemId: z.string().optional(), sourcePlaceId: z.string().optional(), targetPlaceId: z.string().optional(), intakeUnitRevisionId: z.uuid().optional() }).strict(),
   targetId: z.string(), slug: z.string().optional(), newWorkItemId: z.string().optional(),
@@ -51,8 +52,10 @@ async function authorize(db: D1Database, caller: Caller) {
 }
 async function impact(rows: PlaceSnapshot, command: PlaceAdminCommand, targetId: string, caller: Caller): Promise<PlaceAdminImpact> {
   const valid = command.change === "PUBLISH" ? await publication(rows, command, caller) : null;
+  const linked = command.change === "LINK_EXISTING" ? await linkExistingEligible(rows, command, caller) : null;
   return calculatePlaceAdminImpact(rows, { change: command.change, targetId, sourceId: command.change === "MERGE" ? command.sourcePlaceId : undefined,
-    now: caller.now, publishedCategoryId: valid ? String(valid.category.id) : undefined, publishedLicenseId: valid?.license ? String(valid.license.id) : undefined });
+    now: caller.now, publishedCategoryId: valid ? String(valid.category.id) : undefined, publishedLicenseId: valid?.license ? String(valid.license.id) : undefined,
+    linkedLicenseId: linked ? String(linked.license.id) : undefined });
 }
 function duplicateOpen(rows: PlaceSnapshot, item: Record<string, unknown>, subject: { name: string; address: string; latitude: number; longitude: number }) {
   if (classifyChainStore(subject.name)) return false;
@@ -87,6 +90,25 @@ function originalAddressForUnitCorrection(rows: PlaceSnapshot, command: PublishC
     || entry.latitude !== link.subjectLatitude || entry.longitude !== link.subjectLongitude) fail();
   return before.address;
 }
+async function linkExistingEligible(rows: PlaceSnapshot, command: LinkExistingCommand, caller: Caller) {
+  const item = first(rows, "workItems", command.workItemId);
+  if (!item || item.status !== "ACTIVE" || item.stage !== "FINAL_APPROVAL" || item.sourceKind !== "PUBLIC_DATA" || item.claimToken !== null
+    || (command.expectedVersion !== undefined && item.stageVersion !== command.expectedVersion)) fail();
+  if (!item.businessLicenseId || item.placeId) fail();
+  const license = first(rows, "licenses", String(item.businessLicenseId)), target = first(rows, "places", command.targetPlaceId);
+  if (!license || !target) fail();
+  if (license.normalizedStatus !== "OPEN" || license.reviewStatus !== "PENDING"
+    || rows.exclusions.some((row) => row.businessLicenseId === license.id && row.status === "ACTIVE")) fail();
+  if (!rows.duplicates.some((resolution) => resolution.workItemId === item.id
+    && resolution.candidatePlaceId === command.targetPlaceId && resolution.decision === "LINK_EXISTING")) fail();
+  if ((rows.licenseLinks ?? []).some((row) => row.businessLicenseId === license.id)) fail();
+  const context = await reviewDiningContextFromRows(item as never, license as never, null,
+    first(rows, "candidateNaver", String(item.businessLicenseId), "businessLicenseId") as never, null, caller.now);
+  if (context.decision.decision !== "ELIGIBLE") fail();
+  const isPrimary = !(rows.sourceLinks ?? []).some((row) => row.placeId === command.targetPlaceId && (row.isPrimary === true || row.isPrimary === 1));
+  return { item, license, target, isPrimary };
+}
+
 async function publication(rows: PlaceSnapshot, command: PublishCommand, caller: Caller) {
   const item = first(rows, "workItems", command.workItemId);
   if (!item || item.status !== "ACTIVE" || item.stage !== "FINAL_APPROVAL" || item.claimToken !== null
@@ -190,6 +212,7 @@ export async function preparePlaceAdminOperation(db: D1Database, input: Caller &
     targetId = "";
   }
   else if (command.change === "MERGE") { scope = { sourcePlaceId: command.sourcePlaceId, targetPlaceId: command.targetPlaceId }; targetId = command.targetPlaceId; }
+  else if (command.change === "LINK_EXISTING") { scope = { workItemId: command.workItemId, targetPlaceId: command.targetPlaceId }; targetId = command.targetPlaceId; }
   else if (command.change === "RECALL") { scope = { targetPlaceId: command.placeId }; targetId = command.placeId; }
   else { targetId = (await originalRecall(db, input, command.recallOperationId)).targetId; scope = { targetPlaceId: targetId }; }
   const snapshot = await placeSnapshotStatement(db, scope, command.change === "PUBLISH").read();
@@ -200,6 +223,7 @@ export async function preparePlaceAdminOperation(db: D1Database, input: Caller &
     if (!valid.place) { const base = slugifyPlaceNameForAddress(valid.subject.name, valid.subject.address); slug = base;
       for (let suffix = 2; snapshot.rows.catalog.some((row) => row.slug === slug); suffix++) slug = `${base}-${suffix}`; }
   } else if (command.change === "MERGE") mergeEligible(snapshot.rows, command, input.now);
+  else if (command.change === "LINK_EXISTING") await linkExistingEligible(snapshot.rows, command, input);
   else if (command.change === "RECALL") recallEligible(snapshot.rows, targetId);
   else if ((await originalRecall(db, input, command.recallOperationId)).afterDigest !== digest) fail("ADMIN_OPERATION_CONFLICT");
   const correction = closureCorrectionSnapshot(db, command);
@@ -231,8 +255,9 @@ function targets(rows: PlaceSnapshot, payload: Pick<Payload, "command" | "target
     return { id, role, name: String(row?.name ?? source?.businessName ?? "대상 확인 불가"), address: String(row?.address ?? source?.roadAddress ?? source?.lotAddress ?? ""),
       status: String(row?.status ?? "NEW"), afterStatus: afterStatus ?? String(row?.status ?? "NEW") };
   };
-  return payload.command.change === "MERGE" ? [make(payload.targetId, "TARGET"), make(payload.command.sourcePlaceId, "SOURCE", "HIDDEN")]
-    : [make(payload.targetId, "PLACE", payload.command.change === "RECALL" ? "HIDDEN" : "PUBLISHED")];
+  if (payload.command.change === "MERGE") return [make(payload.targetId, "TARGET"), make(payload.command.sourcePlaceId, "SOURCE", "HIDDEN")];
+  if (payload.command.change === "LINK_EXISTING") return [make(payload.targetId, "PLACE")];
+  return [make(payload.targetId, "PLACE", payload.command.change === "RECALL" ? "HIDDEN" : "PUBLISHED")];
 }
 export async function getPlaceAdminOperation(db: D1Database, input: Caller & { operationId: string }): Promise<PlaceAdminView> {
   const operation = await getVerifiedAdminOperation(db, { ...input, kind: "PLACE_ADMIN_CHANGE" });
@@ -303,7 +328,39 @@ export async function commitPlaceAdminOperation(db: D1Database, input: Caller & 
         const compiled = (query as unknown as { toSQL(): { sql: string; params: unknown[] } }).toSQL();
         statements.push(db.prepare(compiled.sql).bind(...compiled.params));
       }
+      const completedReviewItems = rows.workItems.filter((item) => item.placeId === command.sourcePlaceId
+        && item.status === "ACTIVE" && item.stage === "FINAL_APPROVAL"
+        && rows.duplicates.some((resolution) => resolution.workItemId === item.id
+          && resolution.candidatePlaceId === command.targetPlaceId && resolution.decision === "MERGE"));
+      for (const item of completedReviewItems) {
+        statements.push(
+          db.prepare(`UPDATE place_review_work_items SET status='COMPLETED',completed_at=?,stage_version=stage_version+1,last_transition_by=?,last_transition_at=?,updated_at=?
+            WHERE id=? AND status='ACTIVE' AND stage='FINAL_APPROVAL' AND stage_version=?`)
+            .bind(input.now, input.actorUserId, input.now, input.now, item.id, item.stageVersion),
+          checkChangedOne(db, operation.id, `merge-review-work-item-completed-${item.id}`),
+          insert(db, schema.adminAuditLogs, { id: crypto.randomUUID(), actorUserId: input.actorUserId, action: "PLACE_REVIEW_MERGE",
+            targetType: "PLACE_REVIEW_WORK_ITEM", targetId: item.id,
+            beforeState: JSON.stringify({ stage: item.stage, status: item.status, placeId: item.placeId }),
+            afterState: JSON.stringify({ status: "COMPLETED", mergedIntoPlaceId: command.targetPlaceId }), createdAt: input.now }),
+        );
+      }
+      if (completedReviewItems.length) result.reviewWorkItemsCompleted = completedReviewItems.length;
       result.sourceId = command.sourcePlaceId;
+    } else if (command.change === "LINK_EXISTING") {
+      const current = await linkExistingEligible(rows, command, input);
+      statements.push(
+        insert(db, schema.placeSourceLinks, { id: crypto.randomUUID(), placeId: payload.targetId, businessLicenseId: current.license.id,
+          isPrimary: current.isPrimary, createdAt: input.now }),
+        db.prepare("UPDATE business_licenses SET review_status='APPROVED',reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=? AND review_status='PENDING'")
+          .bind(input.actorUserId, input.now, input.now, current.license.id),
+        checkChangedOne(db, operation.id, "link-existing-license-approved"),
+        db.prepare(`UPDATE place_review_work_items SET status='COMPLETED',completed_at=?,stage_version=stage_version+1,last_transition_by=?,last_transition_at=?,updated_at=?
+          WHERE id=? AND status='ACTIVE' AND stage='FINAL_APPROVAL' AND stage_version=?`)
+          .bind(input.now, input.actorUserId, input.now, input.now, command.workItemId, current.item.stageVersion),
+        checkChangedOne(db, operation.id, `link-existing-review-work-item-completed-${command.workItemId}`),
+        audit(db, input, "PLACE_REVIEW_LINK_EXISTING", payload.targetId, "REVIEWED", "LINK_EXISTING"),
+      );
+      result.reviewWorkItemId = command.workItemId;
     } else if (command.change === "RECALL") {
       recallEligible(rows, payload.targetId);
       const workItem = nextRecallItem(payload, input.now);

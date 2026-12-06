@@ -10,12 +10,13 @@ import type { PlaceSnapshot } from "./place-admin-snapshot.server";
 type Row = Record<string, unknown>;
 type Flag = -1 | 0 | 1;
 type ImpactInput = {
-  change: "PUBLISH" | "MERGE" | "RECALL" | "RESTORE_RECALL";
+  change: "PUBLISH" | "MERGE" | "RECALL" | "RESTORE_RECALL" | "LINK_EXISTING";
   targetId: string;
   sourceId?: string;
   now: string;
   publishedCategoryId?: string;
   publishedLicenseId?: string;
+  linkedLicenseId?: string;
 };
 const UNKNOWN = -1;
 const truth = (value: unknown) => value === true || value === 1;
@@ -124,7 +125,8 @@ function afterSnapshot(rows: PlaceSnapshot, input: ImpactInput): PlaceSnapshot {
       after.places.push(target);
     }
   }
-  if (target && input.change !== "MERGE") target.status = input.change === "RECALL" ? "HIDDEN" : "PUBLISHED";
+  if (target && input.change === "RECALL") target.status = "HIDDEN";
+  else if (target && (input.change === "PUBLISH" || input.change === "RESTORE_RECALL")) target.status = "PUBLISHED";
   if (input.change === "PUBLISH") {
     if (input.publishedCategoryId && after.placeCategories) {
       after.placeCategories = after.placeCategories.map((row) => row.placeId === input.targetId ? { ...row, isPrimary: false } : row);
@@ -132,9 +134,10 @@ function afterSnapshot(rows: PlaceSnapshot, input: ImpactInput): PlaceSnapshot {
       if (selected) selected.isPrimary = true;
       else after.placeCategories.push({ placeId: input.targetId, categoryId: input.publishedCategoryId, isPrimary: true });
     } else delete after.placeCategories;
-    if (input.publishedLicenseId && after.sourceLinks && !after.sourceLinks.some((row) => row.placeId === input.targetId && row.businessLicenseId === input.publishedLicenseId))
-      after.sourceLinks.push({ placeId: input.targetId, businessLicenseId: input.publishedLicenseId });
   }
+  const linkedLicenseId = input.change === "PUBLISH" ? input.publishedLicenseId : input.change === "LINK_EXISTING" ? input.linkedLicenseId : undefined;
+  if (linkedLicenseId && after.sourceLinks && !after.sourceLinks.some((row) => row.placeId === input.targetId && row.businessLicenseId === linkedLicenseId))
+    after.sourceLinks.push({ placeId: input.targetId, businessLicenseId: linkedLicenseId });
   if (input.change === "MERGE" && input.sourceId) {
     const source = after.places?.find((row) => row.id === input.sourceId);
     if (source) source.status = "HIDDEN";

@@ -3,7 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { createDb } from "../../app/db/client.server";
-import { adminAuditLogs, businessLicenses, categories, placeCorrectionRequests, placeReviewWorkItems, placeRevisions, placeSourceLinks, places } from "../../app/db/schema";
+import { adminAuditLogs, businessLicenses, categories, placeCorrectionRequests, placeReviewDuplicateResolutions, placeReviewWorkItems, placeRevisions, placeSourceLinks, places } from "../../app/db/schema";
 import { syncPublicDataBatch } from "../../app/features/candidates/sync.server";
 import { prepareAdminOperation } from "../../app/features/operations/admin-operation.server";
 import { LOCAL_DINING_POLICY_VERSION } from "../../app/features/places/local-dining-policy";
@@ -471,6 +471,42 @@ describe("single-place administrative operations", () => {
     expect(await env.DB.prepare("SELECT count(*) AS n FROM places WHERE name=(SELECT business_name FROM business_licenses WHERE id=?)").bind(valid.id).first("n")).toBe(1);
     expect(await env.DB.prepare("SELECT review_status FROM business_licenses WHERE id=?").bind(valid.id).first("review_status")).toBe("APPROVED");
     expect(committed).toMatchObject({ result: { change: "PUBLISH", targetId: linked[0]!.place_id } });
+  });
+
+  it("completes a final review work item when a confirmed merge executes its MERGE resolution", async () => {
+    const actor = await admin(), fixture = await mergeFixture();
+    const item = newReviewWorkItemValues({ placeId: fixture.sourcePlaceId, sourceKind: "PLACE_SUGGESTION", now });
+    await db.insert(placeReviewWorkItems).values({ ...item, stage: "FINAL_APPROVAL", stageVersion: 5 });
+    await db.insert(placeReviewDuplicateResolutions).values({
+      id: crypto.randomUUID(), workItemId: item.id, candidatePlaceId: fixture.targetPlaceId, decision: "MERGE",
+      reason: "같은 상호와 같은 위치의 중복 장소이므로 생존 장소로 병합합니다.", reviewedBy: actor.actorUserId, reviewedAt: now, createdAt: now, updatedAt: now,
+    });
+    const prepared = await preparePlaceAdminOperation(env.DB, { ...actor, command: { change: "MERGE", sourcePlaceId: fixture.sourcePlaceId, targetPlaceId: fixture.targetPlaceId, reason } });
+    await commitPlaceAdminOperation(env.DB, { ...actor, operationId: prepared.operationId });
+    expect(await workItemRow(item.id)).toMatchObject({ status: "COMPLETED", stage_version: 6 });
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM admin_audit_logs WHERE action='PLACE_REVIEW_MERGE' AND target_id=?").bind(item.id).first("n")).toBe(1);
+  });
+
+  it("links a public-data review item to an existing place without publishing that place", async () => {
+    const actor = await admin(), source = await publication(actor.actorUserId, "LICENSE"), targetPlaceId = await place("HIDDEN");
+    await db.insert(placeReviewDuplicateResolutions).values({
+      id: crypto.randomUUID(), workItemId: source.workItemId, candidatePlaceId: targetPlaceId, decision: "LINK_EXISTING",
+      reason: "공공데이터 사업장이 기존 장소와 같은 상호·위치이므로 새 장소를 만들지 않고 연결합니다.", reviewedBy: actor.actorUserId, reviewedAt: now, createdAt: now, updatedAt: now,
+    });
+    const command = { change: "LINK_EXISTING" as const, workItemId: source.workItemId, targetPlaceId, expectedVersion: 1, reason };
+    const missing = await place();
+    await expect(preparePlaceAdminOperation(env.DB, { ...actor, command: { ...command, targetPlaceId: missing } })).rejects.toThrow("PLACE_ADMIN_NOT_ELIGIBLE");
+    const prepared = await preparePlaceAdminOperation(env.DB, { ...actor, command });
+    await expect(getPlaceAdminOperation(env.DB, { ...actor, operationId: prepared.operationId })).resolves.toMatchObject({
+      status: "PENDING", change: "LINK_EXISTING", stale: false, targets: [{ id: targetPlaceId, status: "HIDDEN", afterStatus: "HIDDEN" }],
+    });
+    const committed = await commitPlaceAdminOperation(env.DB, { ...actor, operationId: prepared.operationId });
+    expect(committed.result).toMatchObject({ change: "LINK_EXISTING", targetId: targetPlaceId, reviewWorkItemId: source.workItemId });
+    expect(await placeRow(targetPlaceId)).toMatchObject({ status: "HIDDEN" });
+    expect(await db.select().from(placeSourceLinks).where(eq(placeSourceLinks.businessLicenseId, source.id))).toMatchObject([{ placeId: targetPlaceId, isPrimary: true }]);
+    expect(await env.DB.prepare("SELECT review_status FROM business_licenses WHERE id=?").bind(source.id).first("review_status")).toBe("APPROVED");
+    expect(await workItemRow(source.workItemId)).toMatchObject({ status: "COMPLETED", stage_version: 2 });
+    expect(await env.DB.prepare("SELECT count(*) AS n FROM admin_audit_logs WHERE action='PLACE_REVIEW_LINK_EXISTING' AND target_id=?").bind(targetPlaceId).first("n")).toBe(1);
   });
 
   it("previews merge impact without moving relationships and applies each relationship once", async () => {

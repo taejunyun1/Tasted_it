@@ -6,6 +6,7 @@ export const placeAdminCommandSchema = z.discriminatedUnion("change", [
   z.object({ change: z.literal("PUBLISH"), workItemId: id, expectedVersion: z.number().int().nonnegative().optional(), reason,
     intakeUnitCorrection: z.object({ revisionId: z.uuid(), approvedPlanSha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict().optional(),
   }).strict(),
+  z.object({ change: z.literal("LINK_EXISTING"), workItemId: id, targetPlaceId: id, expectedVersion: z.number().int().nonnegative().optional(), reason: reason.min(1) }).strict(),
   z.object({ change: z.literal("MERGE"), sourcePlaceId: id, targetPlaceId: id, reason: reason.min(1) }).strict(),
   z.object({ change: z.literal("RECALL"), placeId: id, reason: reason.min(1),
     correction: z.object({ requestId: id, expectedUpdatedAt: z.iso.datetime() }).strict().optional(),
@@ -15,7 +16,7 @@ export const placeAdminCommandSchema = z.discriminatedUnion("change", [
   && (value.change !== "PUBLISH" || !value.intakeUnitCorrection || value.expectedVersion !== undefined));
 export type PlaceAdminCommand = z.infer<typeof placeAdminCommandSchema>;
 export type PlaceAdminChange = PlaceAdminCommand["change"];
-export const PLACE_ADMIN_CHANGE_LABELS = { PUBLISH: "선택 장소 공개", MERGE: "장소 병합", RECALL: "장소 공개 회수", RESTORE_RECALL: "직전 회수 복원" } as const;
+export const PLACE_ADMIN_CHANGE_LABELS = { PUBLISH: "선택 장소 공개", MERGE: "장소 병합", RECALL: "장소 공개 회수", RESTORE_RECALL: "직전 회수 복원", LINK_EXISTING: "기존 장소 원천 연결" } as const;
 export const PLACE_ADMIN_IMPACT_LABELS = {
   generalVotes: "연결된 일반 반응", reviewerVotes: "원장에 보존할 리뷰어 반응", memberSaves: "연결된 회원 저장",
   guestSaves: "연결된 임시 저장", reviewPhotos: "연결된 리뷰 사진", reviews: "연결된 방문 기록", sourceLinks: "연결된 원천",
@@ -44,9 +45,9 @@ export const PLACE_ADMIN_IMPACT_LABELS = {
 } as const;
 export type PlaceAdminImpact = Record<string, number>;
 export type PlaceAdminTarget = { id: string; name: string; address: string; status: string; afterStatus: string; role: "TARGET" | "SOURCE" | "PLACE" };
-export const placeAdminResultSchema = z.object({ change: z.enum(["PUBLISH", "MERGE", "RECALL", "RESTORE_RECALL"]),
+export const placeAdminResultSchema = z.object({ change: z.enum(["PUBLISH", "MERGE", "RECALL", "RESTORE_RECALL", "LINK_EXISTING"]),
   requestedCount: z.literal(1), appliedCount: z.literal(1), skippedCount: z.literal(0), targetId: id,
-  sourceId: id.optional(), recallOperationId: z.uuid().optional(), reviewWorkItemId: id.optional(),
+  sourceId: id.optional(), recallOperationId: z.uuid().optional(), reviewWorkItemId: id.optional(), reviewWorkItemsCompleted: z.number().int().min(0).optional(),
   afterDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   correctionRequestId: id.optional(),
   impact: z.record(z.string(), z.number().int().min(-1)),
