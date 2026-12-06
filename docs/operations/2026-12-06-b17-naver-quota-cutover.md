@@ -17,6 +17,11 @@
 
 `51a5df1b19b4923a0fc3f506e8352021f7df3dad92ba0eecdfec196db5878bc8`
 
+
+## Worker version 식별 해석
+
+전환 SQL에 기록하는 `previousWorkerVersion`/`nextWorkerVersion`은 원래 B17 migration이 적용된 시점의 배포를 소급해 확정했다는 뜻이 아니다. Cloudflare의 현재 조회 범위에서는 그 시점의 정확한 버전을 exhaustive하게 복원할 수 없으므로, 이번 수동 cutover 실행 경계의 실제 버전인 `ad31aac4-3c4a-4cee-a953-1b1331580198`과 `f3415c22-16c9-4b40-95fb-c792ac34aa71`을 사용한다. 이 두 값은 legacy invocation 종료 증명으로 사용하지 않고, 이번 운영 변경이 어느 현행 배포 경계에서 수행됐는지 식별하는 운영 증거로만 사용한다.
+
 ## 승인 요청 범위
 
 이 PR 병합은 아래 순서의 production 운영 변경만 승인한다.
