@@ -13,6 +13,11 @@ const jobs: Array<{ sourceType: PublicDataSource; addressField: AddressField }> 
   "GENERAL_RESTAURANT", "REST_CAFE", "BAKERY", "ENTERTAINMENT_BAR",
 ].flatMap((sourceType) => (["ROAD_NM_ADDR", "LOTNO_ADDR"] as AddressField[]).map((addressField) => ({ sourceType: sourceType as PublicDataSource, addressField })));
 
+export function selectPublicSyncResume<T extends { status: string }>(runs: T[], now: string, describe: (run: T, now: string) => { canResume: boolean }) {
+  return runs.find((run) => run.status !== "FAILED" && describe(run, now).canResume)
+    ?? runs.find((run) => run.status === "FAILED" && describe(run, now).canResume);
+}
+
 export async function runScheduledCandidateSync(env: Env & { DATA_GO_KR_SERVICE_KEY?: string; NAVER_API_HUB_KEY_ID?: string; NAVER_API_HUB_KEY?: string }) {
   if (!env.DATA_GO_KR_SERVICE_KEY) return;
   const db = createDb(env.DB);
@@ -21,7 +26,7 @@ export async function runScheduledCandidateSync(env: Env & { DATA_GO_KR_SERVICE_
     .orderBy(asc(publicDataSyncRuns.startedAt)).limit(50);
   const now = new Date().toISOString();
   if (pending.some((run) => run.leaseId && run.leaseExpiresAt && run.leaseExpiresAt > now)) return;
-  const resume = pending.find((run) => describePublicSync(run, now).canResume);
+  const resume = selectPublicSyncResume(pending, now, describePublicSync);
   const job = resume ? { sourceType: resume.sourceType as PublicDataSource, addressField: resume.addressField as AddressField }
     : jobs[new Date().getUTCDate() % jobs.length];
   const result = await syncPublicDataBatch(db, { serviceKey: env.DATA_GO_KR_SERVICE_KEY, ...job,
