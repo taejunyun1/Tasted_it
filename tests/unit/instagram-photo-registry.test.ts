@@ -4,7 +4,7 @@ import { CURATED_INSTAGRAM_POST_COUNT, curatedInstagramPhoto, INSTAGRAM_PHOTO_FR
 describe("curated Instagram photo registry", () => {
   it("keeps the reviewed registry unique and embeddable", () => {
     const sources = INSTAGRAM_PHOTO_FRAME_SOURCES.trim().split(/\s+/u);
-    expect(CURATED_INSTAGRAM_POST_COUNT).toBe(364);
+    expect(CURATED_INSTAGRAM_POST_COUNT).toBe(846);
     expect(sources).toEqual(["https://www.instagram.com/p/", "https://www.instagram.com/reel/"]);
   });
 
