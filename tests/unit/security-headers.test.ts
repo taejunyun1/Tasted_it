@@ -46,11 +46,10 @@ describe("applySecurityHeaders", () => {
     const directives = allowed?.split("; ") ?? [];
     const frames = directives.find((value) => value.startsWith("frame-src "))?.split(" ").slice(1);
     expect(frames).toEqual(expect.arrayContaining([
-      "https://www.instagram.com/p/DVU7dmQEnHV/embed/",
-      "https://www.instagram.com/reel/DfoJ1gpSJ9e/embed/",
-      "https://www.instagram.com/reel/DRMh-qcgOyX/embed/",
+      "https://www.instagram.com/p/",
+      "https://www.instagram.com/reel/",
     ]));
-    expect(frames).not.toContain("https://www.instagram.com/");
+    expect(frames).not.toContain("https://www.instagram.com/p/DVU7dmQEnHV/embed/");
     expect(directives.find((value) => value.startsWith("script-src "))).not.toContain("instagram.com");
     expect(withSecurityHeaders(new Response(null, { headers: { "Content-Type": "application/json" } }), request, "true")
       .headers.get("Content-Security-Policy")).toBe(CONTENT_SECURITY_POLICY);

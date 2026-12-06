@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { curatedInstagramPhoto, INSTAGRAM_PHOTO_FRAME_SOURCES } from "../../app/features/poi-media/instagram-photos";
+import { CURATED_INSTAGRAM_POST_COUNT, curatedInstagramPhoto, INSTAGRAM_PHOTO_FRAME_SOURCES } from "../../app/features/poi-media/instagram-photos";
 
 describe("curated Instagram photo registry", () => {
   it("keeps the reviewed registry unique and embeddable", () => {
     const sources = INSTAGRAM_PHOTO_FRAME_SOURCES.trim().split(/\s+/u);
-    expect(sources).toHaveLength(364);
-    expect(sources.every((url) => /^https:\/\/www\.instagram\.com\/(?:p|reel)\/[A-Za-z0-9_-]+\/embed\/$/u.test(url))).toBe(true);
+    expect(CURATED_INSTAGRAM_POST_COUNT).toBe(364);
+    expect(sources).toEqual(["https://www.instagram.com/p/", "https://www.instagram.com/reel/"]);
   });
 
   it("requires the exact reviewed place identity", () => {

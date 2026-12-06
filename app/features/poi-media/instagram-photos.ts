@@ -2201,9 +2201,12 @@ function instagramPhoto({ shortcode, path }: CuratedInstagramPost): PublicInstag
   return { postUrl, embedUrl: `${postUrl}embed/` };
 }
 
-export const INSTAGRAM_PHOTO_FRAME_SOURCES = CURATED_POSTS
-  .map((post) => instagramPhoto(post).embedUrl)
-  .join(" ");
+export const CURATED_INSTAGRAM_POST_COUNT = CURATED_POSTS.length;
+
+export const INSTAGRAM_PHOTO_FRAME_SOURCES = [
+  `${INSTAGRAM_ORIGIN}/p/`,
+  `${INSTAGRAM_ORIGIN}/reel/`,
+].join(" ");
 
 export function curatedInstagramPhoto(place: PlaceIdentity, enabled?: string): PublicInstagramPhoto | null {
   if (enabled !== "true" || !(isSupportedRegionAddress(place.address) || /^(?:전북특별자치도|전라북도|전북)(?:\s|$)/u.test(place.address))) return null;
