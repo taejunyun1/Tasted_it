@@ -6,7 +6,7 @@ export type PlaceSnapshotScope = { workItemId?: string; sourcePlaceId?: string; 
 const MAX_ROWS = 1000;
 const MAX_BYTES = 768 * 1024;
 const ident = (value: string) => `"${value.replaceAll('"', '""')}"`;
-type Spec = { key: string; table: Table | string; where: string; fields?: string[]; raw?: Record<string, string>; cap?: number };
+type Spec = { key: string; table: Table | string; where: string; fields?: string[]; raw?: Record<string, string>; cap?: number; array?: boolean };
 const selected = "IN (SELECT id FROM scope)";
 const licenses = "IN (SELECT id FROM license_scope)";
 const people = "IN (SELECT id FROM people_scope)";
@@ -45,7 +45,7 @@ export function placeSnapshotStatement(database: D1Database, input: PlaceSnapsho
   ];
   if (publishing) {
     specs.push(
-      { key: "catalog", table: schema.places, where: "1", fields: ["id", "name", "address", "latitude", "longitude", "slug"], cap: 2000 },
+      { key: "catalog", table: schema.places, where: "1", fields: ["id", "name", "address", "latitude", "longitude", "slug"], cap: 2000, array: true },
       { key: "intakeLinks", table: schema.placeIntakeReviewLinks, where: "work_item_id=(SELECT work_id FROM ctx)",
         fields: ["batchId", "position", "mode", "subjectName", "subjectAddress", "subjectLatitude", "subjectLongitude"] },
       { key: "intakeEntries", table: "place_intake_entries",
@@ -63,6 +63,11 @@ export function placeSnapshotStatement(database: D1Database, input: PlaceSnapsho
     const fields = spec.fields ?? Object.keys(columns);
     const pairs = fields.flatMap((key) => { if (!columns[key]) throw new Error(`PLACE_SNAPSHOT_COLUMN_${key}`); return [`'${key}'`, ident(columns[key].name)]; });
     const ordering = fields.map((key) => ident(columns[key].name)).join(",");
+    if (spec.array) {
+      const columnsList = fields.map((key) => ident(columns[key].name)).join(",");
+      return `'${spec.key}',json((SELECT coalesce(json_group_array(json_array(${columnsList})),'[]') FROM
+        (SELECT ${columnsList} FROM ${ident(typeof spec.table === "string" ? spec.table : getTableName(spec.table))} WHERE ${spec.where} ORDER BY ${ordering} LIMIT ${(spec.cap ?? MAX_ROWS) + 1})))`;
+    }
     return `'${spec.key}',json((SELECT coalesce(json_group_array(json(row_json)),'[]') FROM
       (SELECT json_object(${pairs.join(",")}) AS row_json FROM ${ident(typeof spec.table === "string" ? spec.table : getTableName(spec.table))} WHERE ${spec.where} ORDER BY ${ordering} LIMIT ${(spec.cap ?? MAX_ROWS) + 1})))`;
   });
@@ -86,6 +91,11 @@ export function placeSnapshotStatement(database: D1Database, input: PlaceSnapsho
       if (!raw || new TextEncoder().encode(raw).byteLength > MAX_BYTES) throw new Error("PLACE_ADMIN_SNAPSHOT_TOO_LARGE");
       const rows = JSON.parse(raw) as PlaceSnapshot;
       if (specs.some((spec) => rows[spec.key].length > (spec.cap ?? MAX_ROWS))) throw new Error("PLACE_ADMIN_SNAPSHOT_TOO_LARGE");
+      rows.catalog = (rows.catalog ?? []).map((row) => {
+        if (!Array.isArray(row)) return row;
+        const [id, name, address, latitude, longitude, slug] = row;
+        return { id, name, address, latitude, longitude, slug };
+      });
       return { raw, rows };
     },
     guard(operationId: string, expected: string) {
@@ -97,6 +107,11 @@ export function placeSnapshotStatement(database: D1Database, input: PlaceSnapsho
 
 export async function placeSnapshotDigest(raw: string) {
   const rows = JSON.parse(raw) as PlaceSnapshot;
+  rows.catalog = (rows.catalog ?? []).map((row) => {
+    if (!Array.isArray(row)) return row;
+    const [id, name, address, latitude, longitude, slug] = row;
+    return { id, name, address, latitude, longitude, slug };
+  });
   if (!rows.intakeLinks?.length) delete rows.intakeLinks;
   if (!rows.intakeEntries?.length) delete rows.intakeEntries;
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(rows)))), (b) => b.toString(16).padStart(2, "0")).join("");
