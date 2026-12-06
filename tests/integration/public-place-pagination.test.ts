@@ -57,3 +57,35 @@ it("uses the same published TEMP membership and geographic filters in totals and
   await env.DB.prepare("UPDATE temp_catalog_batches SET status='WITHDRAWN' WHERE id=?").bind(key).run();
   expect(await getPublicPlacePage(db, filters, 1)).toMatchObject({ total: 0, places: [] });
 });
+
+it("keeps eligible vote counts attached to the correct bounded page rows", async () => {
+  const { db, key, category, ids } = await fixture();
+  const firstPageId = ids[0];
+  const secondPageId = ids[100];
+  const statements = [];
+  for (const suffix of ["first-positive", "second-positive", "second-negative"]) {
+    statements.push(env.DB.prepare("INSERT INTO users(id,email,display_name,created_at,updated_at) VALUES(?,?,?,?,?)")
+      .bind(`${key}-${suffix}`, `${key}-${suffix}@example.test`, suffix, now, now));
+  }
+  const votes = [
+    [firstPageId, "first-positive", 1],
+    [secondPageId, "second-positive", 1],
+    [secondPageId, "second-negative", -1],
+  ];
+  for (const [placeId, suffix, value] of votes) {
+    const eventId = `${key}-event-${suffix}`;
+    statements.push(
+      env.DB.prepare("INSERT INTO vote_events(id,place_id,user_id,value,source,event_type,created_at) VALUES(?,?,?,?,'GENERAL','CREATE',?)")
+        .bind(eventId, placeId, `${key}-${suffix}`, value, now),
+      env.DB.prepare("INSERT INTO current_votes(place_id,user_id,event_id,value,updated_at) VALUES(?,?,?,?,?)")
+        .bind(placeId, `${key}-${suffix}`, eventId, value, now),
+    );
+  }
+  await env.DB.batch(statements);
+
+  const first = await getPublicPlacePage(db, { query: key, categorySlug: category, bbox }, 1);
+  const second = await getPublicPlacePage(db, { query: key, categorySlug: category, bbox }, 2);
+  expect(first.places.find((place) => place.id === firstPageId)).toMatchObject({ positive: 1, negative: 0, userPositive: 1, userNegative: 0, reviewerPositive: 0, reviewerNegative: 0 });
+  expect(second.places.find((place) => place.id === secondPageId)).toMatchObject({ positive: 1, negative: 1, userPositive: 1, userNegative: 1, reviewerPositive: 0, reviewerNegative: 0 });
+  expect(first.places.filter((place) => place.positive + place.negative > 0)).toHaveLength(1);
+});

@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, gte, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { BatchItem } from "drizzle-orm/batch";
 
 import type { AppDb } from "../../db/client.server";
+import { loadInD1Chunks } from "../../db/d1-query-chunks";
 import {
   categories,
   currentVotes,
@@ -181,6 +182,42 @@ function recommendationLivenessCondition() {
   )`;
 }
 
+type VoteCounts = {
+  positive: number;
+  negative: number;
+  userPositive: number;
+  userNegative: number;
+  reviewerPositive: number;
+  reviewerNegative: number;
+};
+
+async function loadEligibleVoteCounts(db: AppDb, placeIds: string[]) {
+  const ids = [...new Set(placeIds)];
+  if (!ids.length) return new Map<string, VoteCounts>();
+  const rows = await loadInD1Chunks(ids, (chunk) => db
+    .select({
+      placeId: currentVotes.placeId,
+      positive: sql<number>`coalesce(sum(case when ${currentVotes.value} = 1 then 1 else 0 end), 0)`,
+      negative: sql<number>`coalesce(sum(case when ${currentVotes.value} = -1 then 1 else 0 end), 0)`,
+      userPositive: sql<number>`coalesce(sum(case when ${voteEvents.source} = 'GENERAL' and ${currentVotes.value} = 1 then 1 else 0 end), 0)`,
+      userNegative: sql<number>`coalesce(sum(case when ${voteEvents.source} = 'GENERAL' and ${currentVotes.value} = -1 then 1 else 0 end), 0)`,
+      reviewerPositive: sql<number>`coalesce(sum(case when ${voteEvents.source} = 'REVIEWER' and ${currentVotes.value} = 1 then 1 else 0 end), 0)`,
+      reviewerNegative: sql<number>`coalesce(sum(case when ${voteEvents.source} = 'REVIEWER' and ${currentVotes.value} = -1 then 1 else 0 end), 0)`,
+    })
+    .from(currentVotes)
+    .leftJoin(voteEvents, eq(voteEvents.id, currentVotes.eventId))
+    .where(and(inArray(currentVotes.placeId, chunk), eligibleVoteCondition()))
+    .groupBy(currentVotes.placeId), { reservedBindings: 1 });
+  return new Map(rows.map((row) => [row.placeId, {
+    positive: Number(row.positive),
+    negative: Number(row.negative),
+    userPositive: Number(row.userPositive),
+    userNegative: Number(row.userNegative),
+    reviewerPositive: Number(row.reviewerPositive),
+    reviewerNegative: Number(row.reviewerNegative),
+  }]));
+}
+
 async function selectPublicPlaces(
   db: AppDb,
   filters: PlaceFilters,
@@ -214,23 +251,11 @@ async function selectPublicPlaces(
       categorySlug: categories.slug,
       categoryName: categories.name,
       categoryEmoji: categories.emoji,
-      positive: sql<number>`coalesce(sum(case when ${currentVotes.value} = 1 then 1 else 0 end), 0)`,
-      negative: sql<number>`coalesce(sum(case when ${currentVotes.value} = -1 then 1 else 0 end), 0)`,
-      userPositive: sql<number>`coalesce(sum(case when ${voteEvents.source} = 'GENERAL' and ${currentVotes.value} = 1 then 1 else 0 end), 0)`,
-      userNegative: sql<number>`coalesce(sum(case when ${voteEvents.source} = 'GENERAL' and ${currentVotes.value} = -1 then 1 else 0 end), 0)`,
-      reviewerPositive: sql<number>`coalesce(sum(case when ${voteEvents.source} = 'REVIEWER' and ${currentVotes.value} = 1 then 1 else 0 end), 0)`,
-      reviewerNegative: sql<number>`coalesce(sum(case when ${voteEvents.source} = 'REVIEWER' and ${currentVotes.value} = -1 then 1 else 0 end), 0)`,
     })
     .from(places)
     .innerJoin(placeCategories, eq(placeCategories.placeId, places.id))
     .innerJoin(categories, eq(categories.id, placeCategories.categoryId))
-    .leftJoin(
-      currentVotes,
-      and(eq(currentVotes.placeId, places.id), eligibleVoteCondition()),
-    )
-    .leftJoin(voteEvents, eq(voteEvents.id, currentVotes.eventId))
     .where(and(...conditions))
-    .groupBy(places.id, categories.id)
     .orderBy(
       ...(options.recommendationOrder
         ? [desc(places.lastVerifiedAt), desc(places.updatedAt), asc(places.id)]
@@ -238,33 +263,37 @@ async function selectPublicPlaces(
     )
     .limit(slug ? 1 : Math.min(filters.limit ?? 100, options.maxLimit ?? 100))
     .offset(options.offset ?? 0);
+  const voteCounts = await loadEligibleVoteCounts(db, rows.map((row) => row.id));
 
-  return attachTempCatalog(db, rows.map((row) => ({
-    id: row.id,
-    slug: row.slug,
-    name: row.name,
-    address: row.address,
-    neighborhood: row.neighborhood,
-    latitude: row.latitude,
-    longitude: row.longitude,
-    phone: row.phone,
-    parkingSummary: row.parkingSummary,
-    heroImageUrl: row.heroImageUrl,
-    searchText: row.searchText,
-    kakaoPlaceId: row.kakaoPlaceId,
-    informationVerifiedOn: informationDate(row.lastVerifiedAt),
-    primaryCategory: {
-      slug: row.categorySlug,
-      name: row.categoryName,
-      emoji: row.categoryEmoji,
-    },
-    positive: Number(row.positive),
-    negative: Number(row.negative),
-    userPositive: Number(row.userPositive),
-    userNegative: Number(row.userNegative),
-    reviewerPositive: Number(row.reviewerPositive),
-    reviewerNegative: Number(row.reviewerNegative),
-  })));
+  return attachTempCatalog(db, rows.map((row) => {
+    const votes = voteCounts.get(row.id);
+    return {
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      address: row.address,
+      neighborhood: row.neighborhood,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      phone: row.phone,
+      parkingSummary: row.parkingSummary,
+      heroImageUrl: row.heroImageUrl,
+      searchText: row.searchText,
+      kakaoPlaceId: row.kakaoPlaceId,
+      informationVerifiedOn: informationDate(row.lastVerifiedAt),
+      primaryCategory: {
+        slug: row.categorySlug,
+        name: row.categoryName,
+        emoji: row.categoryEmoji,
+      },
+      positive: votes?.positive ?? 0,
+      negative: votes?.negative ?? 0,
+      userPositive: votes?.userPositive ?? 0,
+      userNegative: votes?.userNegative ?? 0,
+      reviewerPositive: votes?.reviewerPositive ?? 0,
+      reviewerNegative: votes?.reviewerNegative ?? 0,
+    };
+  }));
 }
 
 export async function listPlaces(
