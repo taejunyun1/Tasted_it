@@ -15,6 +15,7 @@ const payloadSchema = publicSyncScope.extend({
   maxPages: z.number().int().min(1).max(PUBLIC_SYNC_MAX_PAGES).default(PUBLIC_SYNC_MAX_PAGES),
   batchCount: z.number().int().min(1).max(PUBLIC_SYNC_CATCHUP_MAX_BATCHES).default(1),
   restartExhausted: z.boolean().default(false),
+  continueExhausted: z.boolean().default(false),
 });
 
 type PublicSyncCatchupEnv = Pick<Env, "DB"> & {
@@ -76,6 +77,26 @@ export async function runPublicSyncCatchup(db: AppDb, input: CatchupPayload & {
   let errorCode: string | null = null;
   let lastRun: PublicSyncRun | undefined = await findResumablePublicSync(db, input);
   let restartedFromRunId: string | null = null;
+  let continuedRunId: string | null = null;
+
+  if (input.restartExhausted && input.continueExhausted) throw new Error("PUBLIC_SYNC_EXHAUSTED_MODE_CONFLICT");
+
+  if (input.continueExhausted && lastRun?.status === "FAILED" && lastRun.retryCount >= PUBLIC_SYNC_MAX_FAILURES && !lastRun.leaseId) {
+    const continuedAt = input.now ?? new Date().toISOString();
+    const continued = await db.update(publicDataSyncRuns).set({
+      retryCount: 0,
+      updatedAt: continuedAt,
+    }).where(and(
+      eq(publicDataSyncRuns.id, lastRun.id),
+      eq(publicDataSyncRuns.status, "FAILED"),
+      gte(publicDataSyncRuns.retryCount, PUBLIC_SYNC_MAX_FAILURES),
+      isNull(publicDataSyncRuns.leaseId),
+      isNull(publicDataSyncRuns.cancelRequestedAt),
+    )).returning({ id: publicDataSyncRuns.id });
+    if (continued.length !== 1) throw new Error("PUBLIC_SYNC_CONTINUE_UNAVAILABLE");
+    continuedRunId = lastRun.id;
+    lastRun = { ...lastRun, retryCount: 0, updatedAt: continuedAt };
+  }
 
   if (input.restartExhausted && lastRun?.status === "FAILED" && lastRun.retryCount >= PUBLIC_SYNC_MAX_FAILURES && !lastRun.leaseId) {
     const restartAt = input.now ?? new Date().toISOString();
@@ -140,6 +161,7 @@ export async function runPublicSyncCatchup(db: AppDb, input: CatchupPayload & {
     stopReason,
     errorCode,
     restartedFromRunId,
+    continuedRunId,
     fetched: batches.reduce((sum, batch) => sum + batch.fetched, 0),
     inserted: batches.reduce((sum, batch) => sum + batch.inserted, 0),
     updated: batches.reduce((sum, batch) => sum + batch.updated, 0),
