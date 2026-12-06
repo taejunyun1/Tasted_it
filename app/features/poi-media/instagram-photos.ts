@@ -6530,6 +6530,18 @@ const CURATED_POSTS: readonly CuratedInstagramPost[] = [
     address: "전남광주통합특별시 담양군 담양읍 추성로 1338",
     shortcode: "DbaOP97SGBu",
   },
+  {
+    id: "place-intake-8fd722695da3877c76eb6a8b",
+    name: "화이트셔츠 커피",
+    address: "전남광주통합특별시 서구 월드컵4강로182번길 21, 지하1층 (내방동)",
+    shortcode: "DAQjb2JhzDt",
+  },
+  {
+    id: "place-intake-ac85a3896f18fbff5af483f5",
+    name: "요켈",
+    address: "전남광주통합특별시 동구 동명로67번길 31, 1층 (산수동)",
+    shortcode: "DLB4SiJyt1F",
+  },
 ];
 
 export type PublicInstagramPhoto = { postUrl: string; embedUrl: string };

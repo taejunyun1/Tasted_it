@@ -4,7 +4,7 @@ import { CURATED_INSTAGRAM_POST_COUNT, curatedInstagramPhoto, INSTAGRAM_PHOTO_FR
 describe("curated Instagram photo registry", () => {
   it("keeps the reviewed registry unique and embeddable", () => {
     const sources = INSTAGRAM_PHOTO_FRAME_SOURCES.trim().split(/\s+/u);
-    expect(CURATED_INSTAGRAM_POST_COUNT).toBe(1087);
+    expect(CURATED_INSTAGRAM_POST_COUNT).toBe(1089);
     expect(sources).toEqual(["https://www.instagram.com/p/", "https://www.instagram.com/reel/"]);
   });
 
@@ -29,6 +29,24 @@ describe("curated Instagram photo registry", () => {
     }, "true")).toEqual({
       postUrl: "https://www.instagram.com/p/DbsiPrrICVI/",
       embedUrl: "https://www.instagram.com/p/DbsiPrrICVI/embed/",
+    });
+  });
+  it("includes reviewed non-duplicate residual CREATE identities", () => {
+    expect(curatedInstagramPhoto({
+      id: "place-intake-8fd722695da3877c76eb6a8b",
+      name: "화이트셔츠 커피",
+      address: "전남광주통합특별시 서구 월드컵4강로182번길 21, 지하1층 (내방동)",
+    }, "true")).toEqual({
+      postUrl: "https://www.instagram.com/p/DAQjb2JhzDt/",
+      embedUrl: "https://www.instagram.com/p/DAQjb2JhzDt/embed/",
+    });
+    expect(curatedInstagramPhoto({
+      id: "place-intake-ac85a3896f18fbff5af483f5",
+      name: "요켈",
+      address: "전남광주통합특별시 동구 동명로67번길 31, 1층 (산수동)",
+    }, "true")).toEqual({
+      postUrl: "https://www.instagram.com/p/DLB4SiJyt1F/",
+      embedUrl: "https://www.instagram.com/p/DLB4SiJyt1F/embed/",
     });
   });
   it("includes a reviewed CREATE intake place identity", () => {
