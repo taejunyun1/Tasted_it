@@ -25,6 +25,7 @@ export function placeSnapshotStatement(database: D1Database, input: PlaceSnapsho
     { key: "liveness", table: schema.placeLivenessStates, where: `place_id ${selected}` },
     { key: "candidateNaver", table: schema.naverLocalCategoryVerifications, where: `business_license_id ${licenses}`, fields: ["businessLicenseId", "status", "ruleVersion", "expiresAt", "queriedAt", "inputFingerprint", "matchedCategoryPath"] },
     { key: "duplicates", table: schema.placeReviewDuplicateResolutions, where: "work_item_id=(SELECT work_id FROM ctx) OR work_item_id IN (SELECT id FROM place_review_work_items WHERE place_id IN (SELECT id FROM scope))" },
+    { key: "mergeRevisions", table: schema.placeRevisions, where: `place_id ${selected} AND action='MERGE'`, fields: ["id", "placeId", "action", "afterJson", "createdAt"] },
     { key: "currentVotes", table: schema.currentVotes, where: `place_id ${selected}` },
     { key: "voteEvents", table: schema.voteEvents, where: "id IN (SELECT event_id FROM current_votes WHERE place_id IN (SELECT id FROM scope))" },
     { key: "invalidations", table: schema.invalidatedVoteEvents, where: "vote_event_id IN (SELECT event_id FROM current_votes WHERE place_id IN (SELECT id FROM scope))" },
