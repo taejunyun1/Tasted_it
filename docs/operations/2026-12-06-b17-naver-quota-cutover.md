@@ -30,6 +30,7 @@
    - `finished_at`은 실행 시각, `error_code`는 `ORPHANED_LEGACY_INVOCATION`
    - `scanned_count`, `api_call_count`, 시작 시각, 요청 한도 등 다른 필드는 바꾸지 않는다.
    - 이 조치는 공급자 호출이나 검수 결과를 다시 실행하지 않는다.
+   - 두 행의 before state와 closure 결정은 `B17_LEGACY_RUN_CLOSE` 감사 로그 1건에 함께 기록한다.
 2. 지정 운영 계정 `code-admin`과 이번 실행에만 사용하는 단기 session으로 기존 `buildB17ProviderCutoverSql`을 사용해 anchor 전체 snapshot을 고정한다.
    - 변경 열은 `cutover_verified_at`, `ready_after_utc_day`, `cutover_receipt_ref` 세 개뿐이다.
    - 카운터, baseline, anchor일, 상태, 한도는 바꾸지 않는다.
