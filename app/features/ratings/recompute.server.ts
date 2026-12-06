@@ -475,21 +475,24 @@ export async function attachLatestNonStaleRatingSnapshots<
   T extends { id: string; positive?: number; negative?: number; userPositive?: number; userNegative?: number; reviewerPositive?: number; reviewerNegative?: number },
 >(db: AppDb, places: T[], now = new Date().toISOString()) {
   if (places.length === 0) return places;
-  const snapshots = await loadInD1Chunks(
-    places.map((place) => place.id),
-    (placeIdChunk) =>
-      db
-        .select()
-        .from(ratingSnapshots)
-        .where(
-          and(
-            inArray(ratingSnapshots.placeId, placeIdChunk),
-            currentSnapshotCondition(now),
-          ),
-        )
-        .orderBy(desc(ratingSnapshots.computedAt)),
-    { reservedBindings: 2 },
-  );
+  const placeIds = places.map((place) => place.id);
+  const inSelectedPlaces = () => sql`${ratingSnapshots.placeId} in (select value from json_each(${JSON.stringify(placeIds)}))`;
+  const [snapshots, previousCalculations] = await Promise.all([
+    db
+      .select()
+      .from(ratingSnapshots)
+      .where(
+        and(
+          inSelectedPlaces(),
+          currentSnapshotCondition(now),
+        ),
+      )
+      .orderBy(desc(ratingSnapshots.computedAt)),
+    db.select({
+      placeId: ratingSnapshots.placeId,
+      computedAt: sql<string | null>`max(${ratingSnapshots.computedAt})`,
+    }).from(ratingSnapshots).where(inSelectedPlaces()).groupBy(ratingSnapshots.placeId),
+  ]);
   const latestSnapshot = new Map<string, (typeof snapshots)[number]>();
   for (const snapshot of snapshots) {
     if (!latestSnapshot.has(snapshot.placeId))
@@ -497,13 +500,6 @@ export async function attachLatestNonStaleRatingSnapshots<
   }
   // Historical snapshots supply only a real calculation time. Their scores and
   // sample counts must never replace current, publication-eligible inputs.
-  const previousCalculations = await loadInD1Chunks(
-    places.filter((place) => !latestSnapshot.has(place.id)).map((place) => place.id),
-    (placeIdChunk) => db.select({
-      placeId: ratingSnapshots.placeId,
-      computedAt: sql<string | null>`max(${ratingSnapshots.computedAt})`,
-    }).from(ratingSnapshots).where(inArray(ratingSnapshots.placeId, placeIdChunk)).groupBy(ratingSnapshots.placeId),
-  );
   const previousComputedAt = new Map(previousCalculations.map((row) => [row.placeId, row.computedAt]));
   return places.map((place) => {
     const snapshot = latestSnapshot.get(place.id);
