@@ -70,6 +70,16 @@ describe("searchKakaoPlaces", () => {
     expect(visual.documents[0]).toMatchObject({ placeUrl: "https://place.map.kakao.com/123" });
   });
 
+  it("uses the bounded wider result size only when explicitly requested", async () => {
+    const fetchImpl = vi.fn(async () => kakaoResponse([]));
+
+    await searchKakaoPlaces({ ...input, size: 15, fetchImpl });
+    expect(new URL((fetchImpl.mock.calls[0] as [string])[0]).searchParams.get("size")).toBe("15");
+
+    await searchKakaoPlaces({ ...input, size: 30, fetchImpl });
+    expect(new URL((fetchImpl.mock.calls[1] as [string])[0]).searchParams.get("size")).toBe("15");
+  });
+
   it("caps a supplied radius at 1000 and accepts empty documents", async () => {
     const fetchImpl = vi.fn(async () => kakaoResponse([]));
 

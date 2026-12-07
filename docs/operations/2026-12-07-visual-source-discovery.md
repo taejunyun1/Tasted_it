@@ -61,3 +61,16 @@ NAVER Local Search의 `link` 필드는 공식 문서상 업체 웹사이트 또�
 3. exact/branch 이름만 기존과 같이 100m 또는 정확 주소 근거로 자동 `MATCHED`가 될 수 있다. containment 이름(strict substring 길이 3 이상)은 자동 매칭하지 않고 `LIKELY` 검토 후보로만 남긴다. 둘 이상의 exact/branch 후보가 검증되면 `AMBIGUOUS`로 남긴다.
 4. category recovery는 raw payload를 저장하지 않는다. 다만 재호출을 피하기 위해 exact/branch/contained 관계가 있는 음식점·카페 후보 최대 3건의 projected 검토 필드(장소 ID, 상호, 주소, 카테고리, 거리, 이름·위치 근거, canonical URL)만 artifact에 남긴다. 장소 상태, 사진 파일, R2 객체는 변경하지 않는다.
 5. 예상 최대 추가 호출은 688곳 × 2회 = 1,376회다. 기존 1,500회와 합산하면 2,876회이며 3,000회 상한 안에 남는 124회는 smoke/오류 회계 여유다.
+
+## Wide keyword recovery 표본 승인 경계
+
+상태: GO — 이 확장을 포함한 Pull Request가 병합되면 아래 표본 실행만 추가 승인된다.
+
+1차 keyword scan은 반경 300m·결과 5개, category recovery는 반경 150m였다. 남은 `NO_MATCH`의 일부는 인허가 좌표 오차나 결과 상한 때문에 발견되지 않았을 수 있다. 그 가능성만 측정하기 위해 전체 재검색 전에 bounded 표본을 실행한다.
+
+1. 대상은 category recovery 후에도 미커버인 장소 중 deterministic stratified 표본 최대 100곳이다. 이미 `MATCHED`이거나 검수 후보로 반영된 장소는 제외한다.
+2. 각 장소당 Kakao keyword search 최대 1회, 재시도 없음, timeout 3초, 직렬 batch만 허용한다. `strategy`는 `keyword-wide`이며 반경 1,000m·결과 15개를 사용한다.
+3. 표본 최대 호출은 100회다. 실행 전 감사 회계 2,876/3,000을 포함해 최대 2,976/3,000이다. 표본 외 전체 확장은 이 문서만으로 승인되지 않으며, 표본 회수율과 오류를 별도 Pull Request에 기록한 뒤 결정한다.
+4. 자동 `MATCHED` 규칙은 기존과 동일하게 FD6/CE7, exact/branch 이름, 정확 주소 또는 100m 이내 단일 후보에만 적용한다. 반경이 넓어도 원거리 후보만으로 자동 반영하지 않는다. 넓은 반경에서 발견된 containment/exact 원거리 후보는 `LIKELY` 검토 증거로만 남긴다.
+5. query는 상호명만 전송한다. 회원 위치·계정·리뷰·개인정보는 전송하지 않고 원시 payload, 전화번호, 설명은 저장하지 않는다.
+6. 표본 결과는 evidence artifact다. 장소 상태, 사진 파일, R2 객체는 변경하지 않는다. `MATCHED`만 production exact `id/name/address` 검증 후 별도 registry Pull Request에 반영한다.

@@ -4,6 +4,7 @@ const KAKAO_KEYWORD_SEARCH_URL = "https://dapi.kakao.com/v2/local/search/keyword
 const KAKAO_CATEGORY_SEARCH_URL = "https://dapi.kakao.com/v2/local/search/category.json";
 const KAKAO_SEARCH_TIMEOUT_MS = 3_000;
 const KAKAO_SEARCH_SIZE = 5;
+const KAKAO_SEARCH_MAX_SIZE = 15;
 const KAKAO_CATEGORY_SEARCH_SIZE = 15;
 const KAKAO_MAX_RADIUS_METERS = 1_000;
 
@@ -47,6 +48,7 @@ export async function searchKakaoPlaces(input: {
   longitude: number;
   latitude: number;
   radius?: number;
+  size?: number;
   includePlaceUrl?: boolean;
   fetchImpl?: typeof fetch;
 }): Promise<KakaoPlaceSearchResult> {
@@ -58,7 +60,7 @@ export async function searchKakaoPlaces(input: {
     x: String(input.longitude),
     y: String(input.latitude),
     radius: String(normalizedRadius(input.radius)),
-    size: String(KAKAO_SEARCH_SIZE),
+    size: String(normalizedSize(input.size)),
   }).toString();
   return requestKakaoPlaces(url, input);
 }
@@ -136,6 +138,10 @@ function validInput(input: { apiKey: string; query: string; longitude: number; l
 
 function normalizedRadius(radius: number | undefined) {
   return Math.min(KAKAO_MAX_RADIUS_METERS, Math.round(radius ?? KAKAO_MAX_RADIUS_METERS));
+}
+
+function normalizedSize(size: number | undefined) {
+  return Math.min(KAKAO_SEARCH_MAX_SIZE, Math.max(1, Math.round(size ?? KAKAO_SEARCH_SIZE)));
 }
 
 function httpError(status: number) {
