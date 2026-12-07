@@ -8,6 +8,7 @@ import { assertNaverLocalSearchEnabled, createNaverLocalSearchAdapter, NaverLoca
 import { INTERNAL_OPS_TOKEN_HEADER } from "./intake-naver-verification.server";
 import { rsiTokensMatch } from "./rsi-self-check.server";
 import { searchKakaoPlaces, searchKakaoPlacesByCategory, KakaoLocalError, type KakaoPlaceCandidate, type KakaoPlaceSearchResult } from "../places/kakao-local.server";
+import { createNaverBlogSearchAdapter, type NaverBlogCandidate, type NaverBlogSearch } from "../candidates/naver-blog-search.server";
 import { normalizeLivenessName, sameLivenessName } from "../places/place-liveness";
 import { normalizePlaceIdentity, distanceMeters } from "../places/place-duplicate-policy";
 
@@ -18,7 +19,7 @@ export const KAKAO_VISUAL_SOURCE_MONTHLY_LIMIT = 3_000;
 const payloadSchema = z.object({
   placeIds: z.array(z.string().trim().min(1).max(128)).min(1).max(VISUAL_SOURCE_DISCOVERY_MAX_PLACES),
   provider: z.enum(["NAVER", "KAKAO"]).default("NAVER"),
-  strategy: z.enum(["keyword", "category", "keyword-wide"]).default("keyword"),
+  strategy: z.enum(["keyword", "category", "keyword-wide", "blog"]).default("keyword"),
 }).strict();
 
 type VisualSourceDiscoveryEnv = Pick<Env,
@@ -80,6 +81,15 @@ export type VisualSourceDiscoveryItem = {
   provider: "NAVER" | "KAKAO";
   kakaoPlaceId: string | null;
   reviewCandidates: VisualSourceReviewCandidate[];
+  blogCandidates?: VisualSourceBlogCandidate[];
+};
+
+export type VisualSourceBlogCandidate = {
+  title: string;
+  link: string;
+  postdate: string;
+  nameEvidence: "EXACT" | "CONTAINED" | "SHORT";
+  locationEvidence: "EXACT_ADDRESS" | "ROAD_ONLY" | "NEIGHBORHOOD" | "NONE";
 };
 
 async function parsePayload(request: Request) {
@@ -247,6 +257,95 @@ function matchKakaoVisualPlace(input: {
   return { status: "NO_MATCH" as const, candidate: null, evidenceCodes: [] as string[], reviewCandidates };
 }
 
+
+function compactVisualText(value: string) {
+  return value.normalize("NFKC").toLocaleLowerCase("ko-KR").replace(/[\s\p{P}\p{S}]+/gu, "");
+}
+
+function roadEvidenceParts(address: string) {
+  const tokens = address.split(/[\s,]+/u).filter(Boolean);
+  let roadName: string | null = null;
+  let roadWithNumber: string | null = null;
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!;
+    if (!/(?:로|길)$/u.test(token) && !/(?:로|길)\d/u.test(token)) continue;
+    const next = tokens[index + 1] ?? "";
+    const number = next.match(/^\d+(?:-\d+)?/u)?.[0] ?? token.match(/(?:로|길)(\d+(?:-\d+)?)$/u)?.[1] ?? "";
+    roadName = compactVisualText(token.replace(/\d+(?:-\d+)?$/u, ""));
+    roadWithNumber = compactVisualText(token + (number && !token.endsWith(number) ? number : ""));
+    break;
+  }
+  if (!roadWithNumber) {
+    const match = address.match(/([가-힣A-Za-z0-9]+(?:로|길)\s*\d+(?:-\d+)?)/u);
+    if (match) {
+      roadWithNumber = compactVisualText(match[1]!);
+      roadName = compactVisualText(match[1]!.replace(/\s*\d+(?:-\d+)?$/u, ""));
+    }
+  }
+  const neighborhoodMatch = address.match(/\(([^)]+)\)/u) ?? address.match(/([가-힣]+(?:동|읍|면|리|가))(?:\s|,|$)/u);
+  return { roadWithNumber, roadName, neighborhood: neighborhoodMatch ? compactVisualText(neighborhoodMatch[1]!.split(/[,\s]/u)[0]!) : null };
+}
+
+function canonicalNaverBlogPostUrl(value: string) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (host !== "blog.naver.com" && host !== "m.blog.naver.com") return null;
+    const pathParts = url.pathname.split("/").filter(Boolean);
+    if (pathParts.length === 2 && /^[a-zA-Z0-9_-]{2,80}$/.test(pathParts[0]!) && /^\d{5,20}$/.test(pathParts[1]!)) {
+      return `https://m.blog.naver.com/${pathParts[0]}/${pathParts[1]}`;
+    }
+    if (pathParts[0] === "PostView.naver" || pathParts[0] === "PostView.nhn") {
+      const blogId = url.searchParams.get("blogId") ?? "";
+      const logNo = url.searchParams.get("logNo") ?? "";
+      if (/^[a-zA-Z0-9_-]{2,80}$/.test(blogId) && /^\d{5,20}$/.test(logNo)) return `https://m.blog.naver.com/${blogId}/${logNo}`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function matchNaverBlogVisualPost(input: { businessName: string; address: string; candidates: NaverBlogCandidate[] }) {
+  const targetName = compactVisualText(input.businessName);
+  const { roadWithNumber, roadName, neighborhood } = roadEvidenceParts(input.address);
+  const candidates = input.candidates.map((candidate) => {
+    const text = compactVisualText(`${candidate.title} ${candidate.description}`);
+    const includesName = targetName.length > 0 && text.includes(targetName);
+    const prefixLength = Math.max(3, Math.floor(targetName.length * 0.7));
+    const contained = !includesName && targetName.length >= 5 && text.includes(targetName.slice(0, prefixLength));
+    const finalNameEvidence = includesName
+      ? targetName.length >= 4 ? "EXACT" as const : "SHORT" as const
+      : contained ? "CONTAINED" as const : null;
+    const locationEvidence = roadWithNumber && text.includes(roadWithNumber) ? "EXACT_ADDRESS" as const
+      : roadName && roadName.length >= 3 && text.includes(roadName) ? "ROAD_ONLY" as const
+      : neighborhood && neighborhood.length >= 2 && text.includes(neighborhood) ? "NEIGHBORHOOD" as const
+      : "NONE" as const;
+    return {
+      candidate,
+      nameEvidence: finalNameEvidence,
+      locationEvidence,
+      canonicalUrl: canonicalNaverBlogPostUrl(candidate.link),
+      strong: Boolean(finalNameEvidence === "EXACT" && locationEvidence === "EXACT_ADDRESS"),
+    };
+  }).filter((candidate) => candidate.nameEvidence && candidate.canonicalUrl);
+  const blogCandidates = candidates
+    .sort((left, right) => Number(right.strong) - Number(left.strong) || right.candidate.postdate.localeCompare(left.candidate.postdate) || left.candidate.link.localeCompare(right.candidate.link))
+    .slice(0, 3)
+    .map((candidate) => ({
+      title: candidate.candidate.title,
+      link: candidate.canonicalUrl!,
+      postdate: candidate.candidate.postdate,
+      nameEvidence: candidate.nameEvidence!,
+      locationEvidence: candidate.locationEvidence,
+    }));
+  const strong = candidates.filter((candidate) => candidate.strong);
+  const uniqueStrong = [...new Map(strong.map((candidate) => [candidate.canonicalUrl, candidate])).values()];
+  if (uniqueStrong.length > 1) return { status: "AMBIGUOUS" as const, candidate: null, blogCandidates };
+  if (uniqueStrong.length === 1) return { status: "VERIFIED" as const, candidate: uniqueStrong[0]!, blogCandidates };
+  return { status: blogCandidates.length ? "LIKELY" as const : "NO_MATCH" as const, candidate: null, blogCandidates };
+}
+
 async function kakaoVisualCallsThisMonth(db: AppDb, now: string) {
   const rows = await db.select({ afterState: adminAuditLogs.afterState }).from(adminAuditLogs)
     .where(and(eq(adminAuditLogs.action, "VISUAL_SOURCE_DISCOVERY"), gte(adminAuditLogs.createdAt, `${now.slice(0, 7)}-01T00:00:00.000Z`)));
@@ -279,6 +378,8 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
   provider?: "NAVER" | "KAKAO";
   kakaoStrategy?: "keyword" | "category" | "keyword-wide";
   kakaoSearch?: KakaoVisualSearch;
+  naverStrategy?: "local" | "blog";
+  naverBlogSearch?: NaverBlogSearch;
 }) {
   const provider = input.provider ?? "NAVER";
   const placeIds = [...new Set(input.placeIds)];
@@ -413,6 +514,26 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
             item.photoUrl = photoUrl;
           }
         }
+      } else if (input.naverStrategy === "blog") {
+        if (!input.naverBlogSearch) throw new NaverLocalSearchError("NAVER_LOCAL_SEARCH_UNAVAILABLE");
+        const providerResults = await input.naverBlogSearch({
+          businessName: row.businessName,
+          address: licenseAddress,
+          regionCode: row.regionCode,
+        }, { source: "VISUAL_SOURCE_DISCOVERY" });
+        const matched = matchNaverBlogVisualPost({ businessName: row.businessName, address: licenseAddress, candidates: providerResults });
+        item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
+        item.blogCandidates = matched.blogCandidates;
+        if (matched.candidate) {
+          item.naverName = matched.candidate.candidate.title;
+          item.naverAddress = null;
+          item.naverCategory = "NAVER_BLOG";
+          item.evidenceCodes = ["NAVER_BLOG_EXACT_NAME", "NAVER_BLOG_EXACT_ADDRESS"];
+          if (matched.status === "VERIFIED" && matched.candidate.canonicalUrl) {
+            item.status = "MATCHED";
+            item.photoUrl = matched.candidate.canonicalUrl;
+          }
+        }
       } else {
         const providerResults = await input.adapter.search({
           businessName: row.businessName,
@@ -494,6 +615,9 @@ export async function handleVisualSourceDiscoveryRequest(request: Request, env: 
     NAVER_API_HUB_KEY_ID: env.NAVER_API_HUB_KEY_ID ?? "",
     NAVER_API_HUB_KEY: env.NAVER_API_HUB_KEY ?? "",
   };
+  if (parsed.provider === "KAKAO" && parsed.strategy === "blog") {
+    return Response.json({ error: { code: "INVALID_REQUEST", message: "blog strategy는 NAVER provider에만 사용할 수 있습니다." } }, { status: 400 });
+  }
   if (parsed.provider === "NAVER") {
     try {
       assertNaverLocalSearchEnabled(naverEnv);
@@ -512,7 +636,11 @@ export async function handleVisualSourceDiscoveryRequest(request: Request, env: 
       now: new Date().toISOString(),
       adapter: createNaverLocalSearchAdapter(naverEnv, { database: env.DB }),
       provider: parsed.provider,
-      kakaoStrategy: parsed.strategy,
+      kakaoStrategy: parsed.strategy === "blog" ? "keyword" : parsed.strategy,
+      naverStrategy: parsed.strategy === "blog" ? "blog" : "local",
+      naverBlogSearch: parsed.provider === "NAVER" && parsed.strategy === "blog"
+        ? createNaverBlogSearchAdapter(naverEnv, { database: env.DB }).search
+        : undefined,
       kakaoSearch: parsed.provider === "KAKAO"
         ? (searchInput) => searchInput.categoryGroupCode
           ? searchKakaoPlacesByCategory({ ...searchInput, categoryGroupCode: searchInput.categoryGroupCode, apiKey: kakaoApiKey })

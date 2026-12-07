@@ -1,0 +1,52 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createNaverBlogSearchAdapter } from "../../app/features/candidates/naver-blog-search.server";
+
+const input = { businessName: "미성해물칼국수", address: "전남광주통합특별시 여수시 동문로 125 1층", regionCode: "JEONNAM" as const };
+const env = { NAVER_LOCAL_SEARCH_ENABLED: "true", NAVER_API_HUB_KEY_ID: "id", NAVER_API_HUB_KEY: "key", NAVER_LOCAL_SEARCH_DAILY_LIMIT: "20000" };
+
+function quotaDb() {
+  let attempt: Record<string, unknown> | null = null;
+  return {
+    batch: vi.fn(async () => {
+      attempt = { id: "attempt" };
+      return [{}, {}, { meta: { changes: 1 } }];
+    }),
+    prepare: vi.fn((sql: string) => ({
+      bind: (...values: unknown[]) => ({
+        run: vi.fn(async () => ({ meta: { changes: 1 } })),
+      }),
+    })),
+  } as unknown as D1Database;
+}
+
+describe("createNaverBlogSearchAdapter", () => {
+  it("uses the official blog endpoint and projects only review-discovery fields", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
+      total: 1,
+      items: [{
+        title: "<b>미성해물칼국수</b> 방문기",
+        link: "https://blog.naver.com/example/223000000001",
+        description: "동문로 125 방문 후기",
+        bloggername: "공개 블로거",
+        bloggerlink: "https://blog.naver.com/example",
+        postdate: "20261201",
+        extra: "not projected",
+      }],
+    })));
+    const adapter = createNaverBlogSearchAdapter(env, { database: quotaDb(), fetchImpl });
+
+    await expect(adapter.search(input, { source: "VISUAL_SOURCE_DISCOVERY" })).resolves.toEqual([{
+      title: "미성해물칼국수 방문기",
+      link: "https://blog.naver.com/example/223000000001",
+      description: "동문로 125 방문 후기",
+      postdate: "20261201",
+    }]);
+    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    const parsed = new URL(url);
+    expect(parsed.origin + parsed.pathname).toBe("https://naverapihub.apigw.ntruss.com/search/v1/blog");
+    expect(parsed.searchParams.get("query")).toBe("미성해물칼국수 전남광주통합특별시 여수시 동문로 125");
+    expect(parsed.searchParams.get("display")).toBe("5");
+    expect(new Headers(init.headers).get("X-NCP-APIGW-API-KEY-ID")).toBe("id");
+  });
+});
