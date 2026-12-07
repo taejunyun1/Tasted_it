@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { createDb, type AppDb } from "../../db/client.server";
@@ -7,12 +7,17 @@ import { matchNaverLocalPlace } from "../candidates/naver-local-category";
 import { assertNaverLocalSearchEnabled, createNaverLocalSearchAdapter, NaverLocalSearchError, type NaverLocalSearchAdapter } from "../candidates/naver-local-search.server";
 import { INTERNAL_OPS_TOKEN_HEADER } from "./intake-naver-verification.server";
 import { rsiTokensMatch } from "./rsi-self-check.server";
+import { searchKakaoPlaces, KakaoLocalError, type KakaoPlaceCandidate, type KakaoPlaceSearchResult } from "../places/kakao-local.server";
+import { normalizeLivenessName, sameLivenessName } from "../places/place-liveness";
+import { normalizePlaceIdentity, distanceMeters } from "../places/place-duplicate-policy";
 
 export const VISUAL_SOURCE_DISCOVERY_PATH = "/internal/visual-source-discovery";
 export const VISUAL_SOURCE_DISCOVERY_MAX_PLACES = 10;
+export const KAKAO_VISUAL_SOURCE_MONTHLY_LIMIT = 1_500;
 
 const payloadSchema = z.object({
   placeIds: z.array(z.string().trim().min(1).max(128)).min(1).max(VISUAL_SOURCE_DISCOVERY_MAX_PLACES),
+  provider: z.enum(["NAVER", "KAKAO"]).default("NAVER"),
 }).strict();
 
 type VisualSourceDiscoveryEnv = Pick<Env,
@@ -21,6 +26,7 @@ type VisualSourceDiscoveryEnv = Pick<Env,
   NAVER_API_HUB_KEY_ID?: string;
   NAVER_API_HUB_KEY?: string;
   INTERNAL_OPS_TOKEN?: string;
+  KAKAO_REST_API_KEY?: string;
 };
 
 type DiscoveryRow = {
@@ -58,6 +64,8 @@ export type VisualSourceDiscoveryItem = {
   photoUrl: string | null;
   evidenceCodes: string[];
   errorCode: string | null;
+  provider: "NAVER" | "KAKAO";
+  kakaoPlaceId: string | null;
 };
 
 async function parsePayload(request: Request) {
@@ -102,7 +110,7 @@ function hasPriorExactVerification(row: DiscoveryRow) {
   return name && location;
 }
 
-function baseItem(row: DiscoveryRow): VisualSourceDiscoveryItem {
+function baseItem(row: DiscoveryRow, provider: "NAVER" | "KAKAO"): VisualSourceDiscoveryItem {
   return {
     placeId: row.placeId,
     businessLicenseId: row.businessLicenseId,
@@ -117,6 +125,8 @@ function baseItem(row: DiscoveryRow): VisualSourceDiscoveryItem {
     photoUrl: null,
     evidenceCodes: [],
     errorCode: null,
+    provider,
+    kakaoPlaceId: null,
   };
 }
 
@@ -127,6 +137,87 @@ function firstRowsByPlace(rows: DiscoveryRow[]) {
     if (!existing || (!existing.isPrimary && row.isPrimary)) byPlace.set(row.placeId, row);
   }
   return byPlace;
+}
+
+type KakaoVisualSearch = (input: {
+  query: string;
+  longitude: number;
+  latitude: number;
+  radius?: number;
+  includePlaceUrl?: boolean;
+  fetchImpl?: typeof fetch;
+}) => Promise<KakaoPlaceSearchResult>;
+
+function normalizeVisualAddress(value: string) {
+  return normalizePlaceIdentity({ name: "", address: value }).address;
+}
+
+function kakaoCanonicalPlaceUrl(candidate: KakaoPlaceCandidate) {
+  if (!/^\d{4,20}$/.test(candidate.id) || !candidate.placeUrl) return null;
+  try {
+    const url = new URL(candidate.placeUrl);
+    if (url.hostname.toLowerCase() !== "place.map.kakao.com" || url.pathname !== `/${candidate.id}`) return null;
+    return `https://place.map.kakao.com/${candidate.id}`;
+  } catch {
+    return null;
+  }
+}
+
+function matchKakaoVisualPlace(input: {
+  businessName: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  candidates: KakaoPlaceCandidate[];
+}) {
+  const candidates = input.candidates.map((candidate) => {
+    const exactName = normalizeLivenessName(input.businessName) === normalizeLivenessName(candidate.name);
+    const branchName = !exactName && sameLivenessName(input.businessName, candidate.name);
+    const inputAddress = normalizeVisualAddress(input.address);
+    const sameAddress = inputAddress === normalizeVisualAddress(candidate.address)
+      || (candidate.roadAddress.trim().length > 0 && inputAddress === normalizeVisualAddress(candidate.roadAddress));
+    const closeCoordinates = (distanceMeters(
+      { name: input.businessName, address: input.address, latitude: input.latitude, longitude: input.longitude },
+      { name: candidate.name, address: candidate.address, latitude: candidate.latitude, longitude: candidate.longitude },
+    ) ?? Infinity) <= 100;
+    const foodOrCafe = candidate.categoryGroupCode === "FD6" || candidate.categoryGroupCode === "CE7";
+    return { candidate, exactName, branchName, sameAddress, closeCoordinates, foodOrCafe };
+  });
+  const verified = candidates.filter((candidate) => (candidate.exactName || candidate.branchName)
+    && (candidate.sameAddress || candidate.closeCoordinates) && candidate.foodOrCafe);
+  if (verified.length > 1) return { status: "AMBIGUOUS" as const, candidate: null, evidenceCodes: [] as string[] };
+  if (verified.length === 1) {
+    const matched = verified[0];
+    return {
+      status: "VERIFIED" as const,
+      candidate: matched.candidate,
+      evidenceCodes: [
+        matched.exactName ? "KAKAO_EXACT_NAME" : "KAKAO_BRANCH_NORMALIZED_NAME",
+        matched.sameAddress ? "KAKAO_EXACT_ADDRESS" : "KAKAO_COORDINATES_WITHIN_100M",
+      ],
+    };
+  }
+  if (candidates.some((candidate) => (candidate.exactName || candidate.branchName) && candidate.foodOrCafe)) {
+    return { status: "LIKELY" as const, candidate: null, evidenceCodes: [] as string[] };
+  }
+  return { status: "NO_MATCH" as const, candidate: null, evidenceCodes: [] as string[] };
+}
+
+async function kakaoVisualCallsThisMonth(db: AppDb, now: string) {
+  const rows = await db.select({ afterState: adminAuditLogs.afterState }).from(adminAuditLogs)
+    .where(and(eq(adminAuditLogs.action, "VISUAL_SOURCE_DISCOVERY"), gte(adminAuditLogs.createdAt, `${now.slice(0, 7)}-01T00:00:00.000Z`)));
+  return rows.reduce((sum, row) => {
+    try {
+      const parsed = JSON.parse(row.afterState ?? "{}") as { provider?: string; kakaoCalls?: number };
+      return sum + (parsed.provider === "KAKAO" && typeof parsed.kakaoCalls === "number" ? parsed.kakaoCalls : 0);
+    } catch {
+      return sum;
+    }
+  }, 0);
+}
+
+function kakaoStopImmediately(error: unknown) {
+  return error instanceof KakaoLocalError && (error.code === "KAKAO_AUTH_FAILED" || error.code === "KAKAO_RATE_LIMITED");
 }
 
 function stopImmediately(error: unknown) {
@@ -141,7 +232,10 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
   placeIds: string[];
   now: string;
   adapter: NaverLocalSearchAdapter;
+  provider?: "NAVER" | "KAKAO";
+  kakaoSearch?: KakaoVisualSearch;
 }) {
+  const provider = input.provider ?? "NAVER";
   const placeIds = [...new Set(input.placeIds)];
   const rows = placeIds.length ? await db.select({
     placeId: places.id,
@@ -166,6 +260,20 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
     .leftJoin(naverLocalCategoryVerifications, eq(naverLocalCategoryVerifications.businessLicenseId, businessLicenses.id))
     .where(inArray(places.id, placeIds)) : [];
   const byPlace = firstRowsByPlace(rows as DiscoveryRow[]);
+  if (provider === "KAKAO") {
+    const callableRows = placeIds
+      .map((placeId) => byPlace.get(placeId))
+      .filter((row): row is DiscoveryRow => Boolean(row
+        && row.placeStatus === "PUBLISHED"
+        && row.licenseOpen === "OPEN"
+        && row.licenseReviewStatus === "APPROVED"
+        && (row.licenseAddress ?? row.licenseLotAddress)
+        && hasPriorExactVerification(row)
+        && row.licenseLatitude != null
+        && row.licenseLongitude != null));
+    const alreadyUsed = await kakaoVisualCallsThisMonth(db, input.now);
+    if (alreadyUsed + callableRows.length > KAKAO_VISUAL_SOURCE_MONTHLY_LIMIT) throw new Error("KAKAO_VISUAL_SOURCE_MONTHLY_LIMIT");
+  }
   const runId = crypto.randomUUID();
   const results: VisualSourceDiscoveryItem[] = [];
 
@@ -186,10 +294,12 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
         photoUrl: null,
         evidenceCodes: [],
         errorCode: null,
+        provider,
+        kakaoPlaceId: null,
       });
       continue;
     }
-    const item = baseItem(row);
+    const item = baseItem(row, provider);
     const licenseAddress = row.licenseAddress ?? row.licenseLotAddress;
     if (row.placeStatus !== "PUBLISHED" || row.licenseOpen !== "OPEN" || row.licenseReviewStatus !== "APPROVED" || !licenseAddress) {
       item.reasonCode = "PUBLIC_LICENSE_SUBJECT_INELIGIBLE";
@@ -203,42 +313,76 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
     }
 
     try {
-      const providerResults = await input.adapter.search({
-        businessName: row.businessName,
-        address: licenseAddress,
-        regionCode: row.regionCode,
-      }, { source: "VISUAL_SOURCE_DISCOVERY" });
-      const matched = matchNaverLocalPlace({
-        businessName: row.businessName,
-        address: licenseAddress,
-        latitude: row.licenseLatitude,
-        longitude: row.licenseLongitude,
-        regionCode: row.regionCode,
-        results: providerResults,
-      });
-      item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
-      item.evidenceCodes = matched.evidenceCodes;
-      if (matched.result) {
-        item.naverName = matched.result.name;
-        item.naverAddress = matched.result.address;
-        item.naverCategory = matched.result.category;
-        item.naverPlaceId = naverPlaceIdFromLink(matched.result.link);
-        if (matched.status === "VERIFIED" && item.naverPlaceId) {
-          item.status = "MATCHED";
-          item.photoUrl = naverPhotoSourceUrl(item.naverPlaceId);
+      if (provider === "KAKAO") {
+        if (!input.kakaoSearch || row.licenseLatitude == null || row.licenseLongitude == null) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
+        const kakaoResults = await input.kakaoSearch({
+          query: `${row.businessName} ${licenseAddress}`,
+          longitude: row.licenseLongitude,
+          latitude: row.licenseLatitude,
+          radius: 300,
+          includePlaceUrl: true,
+        });
+        const matched = matchKakaoVisualPlace({
+          businessName: row.businessName,
+          address: licenseAddress,
+          latitude: row.licenseLatitude,
+          longitude: row.licenseLongitude,
+          candidates: kakaoResults.documents,
+        });
+        item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
+        item.evidenceCodes = matched.evidenceCodes;
+        if (matched.candidate) {
+          item.naverName = matched.candidate.name;
+          item.naverAddress = matched.candidate.roadAddress || matched.candidate.address;
+          item.naverCategory = matched.candidate.categoryGroupCode;
+          item.kakaoPlaceId = matched.candidate.id;
+          const photoUrl = kakaoCanonicalPlaceUrl(matched.candidate);
+          if (matched.status === "VERIFIED" && photoUrl) {
+            item.status = "MATCHED";
+            item.photoUrl = photoUrl;
+          }
+        }
+      } else {
+        const providerResults = await input.adapter.search({
+          businessName: row.businessName,
+          address: licenseAddress,
+          regionCode: row.regionCode,
+        }, { source: "VISUAL_SOURCE_DISCOVERY" });
+        const matched = matchNaverLocalPlace({
+          businessName: row.businessName,
+          address: licenseAddress,
+          latitude: row.licenseLatitude,
+          longitude: row.licenseLongitude,
+          regionCode: row.regionCode,
+          results: providerResults,
+        });
+        item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
+        item.evidenceCodes = matched.evidenceCodes;
+        if (matched.result) {
+          item.naverName = matched.result.name;
+          item.naverAddress = matched.result.address;
+          item.naverCategory = matched.result.category;
+          item.naverPlaceId = naverPlaceIdFromLink(matched.result.link);
+          if (matched.status === "VERIFIED" && item.naverPlaceId) {
+            item.status = "MATCHED";
+            item.photoUrl = naverPhotoSourceUrl(item.naverPlaceId);
+          }
         }
       }
       results.push(item);
     } catch (error) {
-      if (stopImmediately(error)) throw error;
+      if (stopImmediately(error) || kakaoStopImmediately(error)) throw error;
       item.status = "PROVIDER_ERROR";
-      item.errorCode = error instanceof NaverLocalSearchError ? error.code : "NAVER_LOCAL_SEARCH_UNAVAILABLE";
+      item.errorCode = error instanceof NaverLocalSearchError || error instanceof KakaoLocalError ? error.code : "NAVER_LOCAL_SEARCH_UNAVAILABLE";
       results.push(item);
     }
   }
 
+  const kakaoCalls = provider === "KAKAO" ? results.filter((item) => item.status !== "INELIGIBLE").length : 0;
   const summary = {
     runId,
+    provider,
+    kakaoCalls,
     requested: placeIds.length,
     scanned: results.length,
     matched: results.filter((item) => item.status === "MATCHED").length,
@@ -279,10 +423,16 @@ export async function handleVisualSourceDiscoveryRequest(request: Request, env: 
     NAVER_API_HUB_KEY_ID: env.NAVER_API_HUB_KEY_ID ?? "",
     NAVER_API_HUB_KEY: env.NAVER_API_HUB_KEY ?? "",
   };
-  try {
-    assertNaverLocalSearchEnabled(naverEnv);
-  } catch {
-    return Response.json({ error: { code: "NAVER_LOCAL_SEARCH_DISABLED", message: "NAVER 시각 출처 검색이 비활성화되어 있습니다." } }, { status: 503 });
+  if (parsed.provider === "NAVER") {
+    try {
+      assertNaverLocalSearchEnabled(naverEnv);
+    } catch {
+      return Response.json({ error: { code: "NAVER_LOCAL_SEARCH_DISABLED", message: "NAVER 시각 출처 검색이 비활성화되어 있습니다." } }, { status: 503 });
+    }
+  }
+  const kakaoApiKey = env.KAKAO_REST_API_KEY?.trim() ?? "";
+  if (parsed.provider === "KAKAO" && !kakaoApiKey) {
+    return Response.json({ error: { code: "KAKAO_REST_API_KEY_REQUIRED", message: "Kakao 시각 출처 검색 자격정보가 필요합니다." } }, { status: 503 });
   }
 
   try {
@@ -290,6 +440,10 @@ export async function handleVisualSourceDiscoveryRequest(request: Request, env: 
       placeIds: parsed.placeIds,
       now: new Date().toISOString(),
       adapter: createNaverLocalSearchAdapter(naverEnv, { database: env.DB }),
+      provider: parsed.provider,
+      kakaoSearch: parsed.provider === "KAKAO"
+        ? (searchInput) => searchKakaoPlaces({ ...searchInput, apiKey: kakaoApiKey })
+        : undefined,
     });
     return Response.json({ ok: true, ...result });
   } catch (error) {

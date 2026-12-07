@@ -175,14 +175,14 @@ function scoreCandidate(place: LivenessPlace, candidate: LivenessCandidate) {
   return { name, address, distance, phone, total: name + address + distance + phone };
 }
 
-function normalizeLivenessName(value: string) {
+export function normalizeLivenessName(value: string) {
   return value.normalize("NFKC").toLocaleLowerCase("ko-KR")
     .replace(/[\(\[\{][^\)\]\}]*[\)\]\}]/gu, "")
     .replace(/\s+/gu, "")
     .replace(/[\p{P}\p{S}]/gu, "");
 }
 
-function sameLivenessName(left: string, right: string) {
+export function sameLivenessName(left: string, right: string) {
   const normalizedLeft = normalizeLivenessName(left);
   const normalizedRight = normalizeLivenessName(right);
   return normalizedLeft === normalizedRight

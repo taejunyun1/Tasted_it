@@ -36,3 +36,19 @@
 
 - endpoint는 공개 화면을 변경하지 않으므로 rollback은 registry 반영 전이라면 배포하지 않거나 이전 Worker로 되돌리면 된다.
 - registry 반영 후 문제가 생기면 해당 registry entries를 제거하는 forward fix를 배포한다. 외부 사진 파일이나 R2 객체는 생성하지 않으므로 삭제할 자산이 없다.
+
+## Kakao 확장 실행 범위
+
+상태: GO — 이 확장을 포함한 Pull Request가 병합되면 아래 범위만 추가 실행 승인된다.
+
+NAVER Local Search의 `link` 필드는 공식 문서상 업체 웹사이트 또는 상세 정보 URL이며 NAVER place entry ID를 보장하지 않는다. 첫 production 표본 241곳에서 exact 후보는 다수 확인됐지만 `MATCHED`는 0건이었다. 따라서 NAVER만으로는 장소별 정확한 사진 출처를 회수할 수 없다. 기존 영업 실재성 검증에 이미 승인된 Kakao Map keyword search는 후보 `id`와 `place_url`을 제공하므로, visual provenance 용도로 한정해 확장한다.
+
+1. 대상은 같은 미커버 공개 non-intake 장소 최대 1,501곳이다. 사전 NAVER exact 검증이 없는 1곳은 Kakao를 호출하지 않으므로 예상 최대 호출은 1,500회다.
+2. 각 장소당 Kakao keyword search 최대 1회, 재시도 없음, 요청 timeout 3초, 직렬 batch 실행만 허용한다.
+3. 2026년 12월 visual-source Kakao 호출 상한은 1,500회다. endpoint는 `VISUAL_SOURCE_DISCOVERY` 감사 요약의 `kakaoCalls`를 합산해 상한을 넘는 batch를 첫 호출 전에 거부한다. 이 실행 동안 scheduled liveness 검증은 비활성 상태를 유지하고, visual scan이 월 상한을 모두 사용하면 2027년 1월 전까지 liveness를 켜지 않는다.
+4. Kakao에는 상호명, 인허가 주소, 인허가 좌표, 300m 반경만 전송한다. 회원 위치·계정·리뷰·개인정보는 전송하지 않는다.
+5. 응답에서는 visual provenance context에만 `place_url`을 projection한다. 기존 liveness 호출은 `place_url`을 받지 않는다. 원시 payload, 전화번호, 설명, 리뷰 수는 저장하거나 반환하지 않는다.
+6. `MATCHED`는 FD6/CE7 음식점·카페이면서 exact 또는 지점명 정규화 이름이 일치하고, 정규화 주소 일치 또는 100m 이내 좌표가 확인된 단일 후보에만 허용한다. `place_url`도 `https://place.map.kakao.com/<numeric id>` 형태이고 후보 ID와 일치해야 한다.
+7. 발견 결과는 evidence artifact다. 장소 상태, 검수 stage, 사진 파일, R2 객체를 자동 변경하지 않는다. exact `id + name + address`가 production과 일치하는 `MATCHED` 결과만 별도 registry Pull Request로 반영한다.
+8. 인증 실패 또는 429가 발생하면 runner와 endpoint 처리를 즉시 중단한다. timeout/5xx는 해당 장소만 `PROVIDER_ERROR`로 남기고 진행하되 실패율이 높으면 runner를 멈춘다.
+9. rollback은 registry 반영 전이라면 endpoint 호출 중단과 이전 Worker 배포다. registry 반영 후에는 entries를 제거하는 forward fix를 배포한다. 외부 사진 파일이나 R2 객체는 생성하지 않는다.

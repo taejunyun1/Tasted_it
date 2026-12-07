@@ -116,6 +116,67 @@ describe("visual source discovery", () => {
     expect(result.noPlaceLink).toBe(1);
   });
 
+
+  it("uses an exact Kakao food/cafe candidate as visual provenance when selected", async () => {
+    const target = await fixture();
+    const kakaoSearch = vi.fn(async () => ({ documents: [{
+      id: "123456789",
+      name: "빵빵 식육식당",
+      categoryGroupCode: "FD6",
+      address: "광주광역시 북구 용봉동 1403-1 1층",
+      roadAddress: "광주광역시 북구 청계로 48 1층",
+      longitude: 126.9,
+      latitude: 35.2,
+      phone: null,
+      placeUrl: "https://place.map.kakao.com/123456789",
+    }] }));
+    const adapter = { search: vi.fn(async () => []) };
+
+    const result = await runVisualSourceDiscovery(target.db, { placeIds: [target.id], now, adapter, provider: "KAKAO", kakaoSearch });
+
+    expect(kakaoSearch).toHaveBeenCalledWith(expect.objectContaining({
+      query: "빵빵식육식당 광주광역시 북구 청계로 48",
+      longitude: 126.9,
+      latitude: 35.2,
+      includePlaceUrl: true,
+    }));
+    expect(adapter.search).not.toHaveBeenCalled();
+    expect(result.results[0]).toMatchObject({
+      status: "MATCHED",
+      provider: "KAKAO",
+      kakaoPlaceId: "123456789",
+      photoUrl: "https://place.map.kakao.com/123456789",
+      evidenceCodes: ["KAKAO_EXACT_NAME", "KAKAO_COORDINATES_WITHIN_100M"],
+    });
+  });
+
+  it("does not use an ambiguous Kakao candidate even when it has a place URL", async () => {
+    const target = await fixture();
+    const row = {
+      id: "123456789", name: "빵빵식육식당", categoryGroupCode: "FD6",
+      address: "광주광역시 북구 청계로 48", roadAddress: "광주광역시 북구 청계로 48",
+      longitude: 126.9, latitude: 35.2, phone: null, placeUrl: "https://place.map.kakao.com/123456789",
+    };
+    const kakaoSearch = vi.fn(async () => ({ documents: [row, { ...row, id: "987654321", placeUrl: "https://place.map.kakao.com/987654321" }] }));
+
+    const result = await runVisualSourceDiscovery(target.db, { placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoSearch });
+
+    expect(result.results[0]).toMatchObject({ status: "AMBIGUOUS", photoUrl: null });
+  });
+
+  it("stops before the first Kakao call when the monthly visual-source budget is exhausted", async () => {
+    const target = await fixture();
+    await target.db.insert(adminAuditLogs).values({
+      id: crypto.randomUUID(), actorUserId: null, action: "VISUAL_SOURCE_DISCOVERY", targetType: "OPERATIONS", targetId: crypto.randomUUID(),
+      afterState: JSON.stringify({ provider: "KAKAO", kakaoCalls: 1500 }), createdAt: now,
+    });
+    const kakaoSearch = vi.fn();
+
+    await expect(runVisualSourceDiscovery(target.db, { placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoSearch }))
+      .rejects.toThrow("KAKAO_VISUAL_SOURCE_MONTHLY_LIMIT");
+    expect(kakaoSearch).not.toHaveBeenCalled();
+  });
+
   it("hides the endpoint without a token and validates bounded authorized payloads", async () => {
     const testEnv = { ...env, INTERNAL_OPS_TOKEN: "internal-token", NAVER_LOCAL_SEARCH_ENABLED: "false", NAVER_API_HUB_KEY_ID: "", NAVER_API_HUB_KEY: "" };
     const make = (body: unknown, token?: string) => new Request(`https://example.test${VISUAL_SOURCE_DISCOVERY_PATH}`, {
