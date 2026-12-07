@@ -60,8 +60,9 @@ export class NaverLocalSearchError extends Error {
       | "NAVER_LOCAL_SEARCH_RESPONSE_INVALID"
       | "NAVER_ACCOUNTING_UNAVAILABLE",
     retryable = false,
+    detail?: string,
   ) {
-    super(code);
+    super(detail ? `${code}:${detail}` : code);
     this.name = "NaverLocalSearchError";
     this.retryable = retryable;
   }

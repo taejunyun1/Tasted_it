@@ -133,9 +133,9 @@ function buildQuery(input: NaverBlogSearchInput) {
 }
 
 function httpError(status: number) {
-  if (status === 429) return new NaverLocalSearchError("NAVER_LOCAL_SEARCH_QUOTA");
-  if (status >= 500 && status <= 599) return new NaverLocalSearchError("NAVER_LOCAL_SEARCH_UNAVAILABLE", true);
-  return new NaverLocalSearchError("NAVER_LOCAL_SEARCH_REJECTED");
+  if (status === 429) return new NaverLocalSearchError("NAVER_LOCAL_SEARCH_QUOTA", false, `HTTP_${status}`);
+  if (status >= 500 && status <= 599) return new NaverLocalSearchError("NAVER_LOCAL_SEARCH_UNAVAILABLE", true, `HTTP_${status}`);
+  return new NaverLocalSearchError("NAVER_LOCAL_SEARCH_REJECTED", false, `HTTP_${status}`);
 }
 
 function projectResponse(payload: unknown) {
