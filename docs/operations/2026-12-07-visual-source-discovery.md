@@ -137,3 +137,9 @@ deterministic 표본 50곳을 production에서 측정했다. 첫 단일 smoke `�
 3. scan은 evidence만 수집한다. 장소 상태, 사진 파일, R2 객체, registry를 변경하지 않는다.
 4. 결과는 오프라인에서 exact 상호+exact 도로명/번호, 후기성 제목, 집계성·홍보성·무관 일상 글 제외, og:image 실제성과 해상도, 대표 이미지 시각 검토를 거친 뒤 후속 registry Pull Request에만 반영한다. 여러 exact 후기가 있으면 서로 보강 증거로 보고 대표 1건만 고른다.
 5. 짧은 상호는 자동 반영하지 않는다. exact 상호와 exact 도로명+번호가 함께 있는 독립 후기가 있고 원문·이미지 검토를 통과한 경우에만 반영한다.
+
+## Kakao Blog 전체 scan 결과와 registry 반영 경계
+
+전체 scan은 승인된 최대 619회를 정확히 사용해 완료했다. provider error는 0이었다. 원시 결과는 `NO_MATCH` 252, `AMBIGUOUS` 169, `LIKELY` 105, `MATCHED` 91, `INELIGIBLE` 2였다. 오프라인 검토에서는 여러 exact 후기를 보강 증거로 해석하고, 집계성·홍보성·무관 일상 글을 제외했다.
+
+첫 registry 반영은 보수적인 Tier A만 사용한다. exact 상호+exact 도로명/번호 증거가 있고, 상호가 post title에 직접 나타나며, 후기성 제목이고, roundup/집계/홍보/공사 글이 아니며, 원문 page와 og:image 실제성·해상도 검증을 통과하고 대표 이미지 수동 시각 검토까지 통과한 211곳만 반영한다. 상호가 title에 없는 59곳은 별도 검토 대상으로 남긴다. 대표 이미지가 무관한 여행 사진, multi-place roundup, generic text/logo placeholder, POS 광고, 정보가 없는 뚜껑 사진이거나 얼굴이 뚜렷한 selfie/단체 인물 사진인 11곳은 반영하지 않는다. 이 변경도 evidence만으로 자동 확정한 값이며 장소 상태나 사진 파일을 변경하지 않는다.
