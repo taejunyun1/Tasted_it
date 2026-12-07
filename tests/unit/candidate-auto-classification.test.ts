@@ -239,6 +239,8 @@ describe("extractNeighborhood", () => {
 
   it("extracts dong, eup and myeon address tokens", () => {
     expect(extractNeighborhood("광주광역시 동구 동명동 10")).toBe("동명동");
+    expect(extractNeighborhood("전남광주통합특별시 동구 충장로 21, 1층 101호 (충장로5가)")).toBe("충장로5가");
+    expect(extractNeighborhood("전남광주통합특별시 목포시 해안로173번길 46-1, 1층 (중앙동2가)")).toBe("중앙동2가");
     expect(extractNeighborhood("전라남도 담양군 담양읍 중앙로 1")).toBe("담양읍");
     expect(extractNeighborhood("전라남도 화순군 화순면 중앙로 1")).toBe("화순면");
   });
