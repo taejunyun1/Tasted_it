@@ -171,3 +171,9 @@ link-only scan 승인 범위:
 2. 각 장소당 Kakao Blog Search 최대 1회, 재시도 없음, timeout 3초, 결과 5개, 직렬 batch만 허용한다.
 3. scan은 evidence만 수집한다. 장소 상태, 사진 파일, R2 객체, registry를 변경하지 않는다.
 4. 결과가 `MATCHED`여도 자동 반영하지 않고 Tier A/B와 같은 별도 검토 PR을 거친다.
+
+## link-only scan 결과와 registry 반영 경계
+
+link-only 80곳 strict scan을 완료했다. provider error는 없었고 `INELIGIBLE` 9곳을 제외한 71회를 사용했다. 수동 검토 가능한 후보는 9곳이었다. 원문/og:image와 대표 이미지 contact sheet를 검토해 `보성미향`, `주차장식당`, `홍스토랑`, `달빛포차` 4곳만 반영한다. `달빛포차`는 제목 표기와 일부 다르지만 og 이미지의 실제 간판이 exact 상호와 일치하므로 반영한다.
+
+multi-cafe roundup, 다른 가게명이 명시된 이미지, travel/multi-place 풍경, exact 간판이 없는 야시장 이미지, 호텔 브랜딩 이미지는 제외했다.
