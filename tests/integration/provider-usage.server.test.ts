@@ -110,6 +110,15 @@ describe("atomic NAVER attempt accounting", () => {
       ["2040-01-01", "PENDING", true], ["2040-01-02", "SUCCEEDED", false],
     ]);
   });
+  it("reserves visual source discovery attempts in the same atomic ledger", async () => {
+    await ready();
+    const visualContext = { source: "VISUAL_SOURCE_DISCOVERY" as const };
+    const receipt = await reserveNaverAttempt(env.DB, { regionCode: "GWANGJU", context: visualContext, now, env: config });
+    expect(receipt).toHaveProperty("id");
+    expect((await attempts()).results.at(-1)).toMatchObject({ source: "VISUAL_SOURCE_DISCOVERY", run_id: null, outcome: "PENDING" });
+    expect((await readProviderUsage(env.DB, { now, env: config })).naver.reserved).toEqual({ global: 1, GWANGJU: 1, JEONNAM: 0 });
+  });
+
   it("rejects disabled, invalid and unconfigured calls before reserving", async () => {
     await ready(); const fetcher = vi.fn(async () => response());
     for (const settings of [{ ...config, NAVER_LOCAL_SEARCH_ENABLED: "false" }, { ...config, NAVER_API_HUB_KEY: "" }, { ...config, NAVER_LOCAL_SEARCH_DAILY_LIMIT: "invalid" }]) {
