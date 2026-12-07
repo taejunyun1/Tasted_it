@@ -4,7 +4,7 @@ import { Link, redirect } from "react-router";
 import { z } from "zod";
 import type { Route } from "./+types/place-detail";
 import { createDb, type AppDb } from "../db/client.server";
-import { places } from "../db/schema";
+import { placeSourceLinks, businessLicenses, places } from "../db/schema";
 import { getPlaceBySlug, resolvePlaceSlugRedirect } from "../features/places/place.server";
 import { publicRatingFromPlace, formatRatingGroup, reviewerWeightExplanation } from "../features/ratings/public-rating";
 import { formatPublicRatingSummary } from "../features/places/place-discovery";
@@ -130,6 +130,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     getCurrentVoteState(db, { placeId: place.id, userId: user.id }),
     getSaved(db, { placeId: place.id, userId: user.id }),
   ]) : [null, false] as const;
+  const licensePhonePromise = place.phone?.trim()
+    ? db.select({ phone: businessLicenses.phone }).from(placeSourceLinks).innerJoin(businessLicenses, eq(businessLicenses.id, placeSourceLinks.businessLicenseId)).where(eq(placeSourceLinks.placeId, place.id)).limit(4)
+    : Promise.resolve([]);
   const [flavorPrint, goldenPicks, hiddenGem, nativeReviewPhotos, publicReviewers, poiPhoto, photoSources, pilotPhotos] = await Promise.all([
     getPlaceFlavorPrint(db, place.id),
     listActiveGoldenPicks(db, now),
@@ -140,6 +143,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     getPublicPlacePhotoSources(db, place),
     env.STUDENT_REVIEW_PILOT_PHOTOS ? listPublicPilotPhotos(db, place.id).catch(() => []) : [],
   ]);
+  const licensePhones = await licensePhonePromise;
+  const phoneDigits = (value: string | null | undefined) => (value ?? "").replace(/\D/g, "");
+  const placePhoneDigits = phoneDigits(place.phone);
+  const phoneLicenseVerified = placePhoneDigits.length >= 7 && licensePhones.some((row) => phoneDigits(row.phone) === placePhoneDigits);
   const reviewPhotos = pilotPhotos.length
     ? [...nativeReviewPhotos, ...pilotPhotos].sort((left, right) =>
       right.publishedAt.localeCompare(left.publishedAt) || right.reviewId.localeCompare(left.reviewId) ||
@@ -163,7 +170,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     ? `${new URL(request.url).pathname}${new URL(request.url).search}`
     : `/places/${place.slug}`;
   const publicOrigin = resolvePublicOrigin(request.url, (env as Env & { APP_BASE_URL?: string }).APP_BASE_URL);
-  return { place, publicOrigin, rating, flavorPrint, hiddenGem, reviewPhotos, publicReviewers,
+  return { place, publicOrigin, rating, flavorPrint, hiddenGem, reviewPhotos, publicReviewers, phoneLicenseVerified,
     poiPhoto, instagramPhoto: photoSources?.instagramPhoto ?? null,
     photoOriginal: poiPhoto ? null : photoSources?.photoOriginal ?? null,
     verifiedSources: poiPhoto ? [] : photoSources?.verifiedSources ?? [], instagramPostUrl: photoSources?.instagramPhoto?.postUrl ?? null, instagramMediaKind: photoSources?.instagramPhoto ? (photoSources.instagramPhoto.postUrl.includes("/reel/") ? "video" as const : "photo" as const) : null,
@@ -269,7 +276,7 @@ export default function PlaceDetail({ loaderData }: Route.ComponentProps) {
       <Link to="/places">맛집 리스트로</Link>
     </main>;
   }
-  const { place, rating, flavorPrint, reviewPhotos, publicReviewers, poiPhoto, instagramPhoto, photoOriginal } = loaderData;
+  const { place, rating, flavorPrint, reviewPhotos, publicReviewers, poiPhoto, instagramPhoto, photoOriginal, phoneLicenseVerified } = loaderData;
   const inlineOriginal = !poiPhoto && !instagramPhoto && photoOriginal?.embed ? photoOriginal : null;
   const originalImageUrl = !poiPhoto && !instagramPhoto && !inlineOriginal ? photoOriginal?.imageUrl : null;
   const query = encodeURIComponent(place.address);
@@ -292,7 +299,7 @@ export default function PlaceDetail({ loaderData }: Route.ComponentProps) {
           <div className="score"><div><strong>{rating.overallScore !== null ? `${rating.overallScore}%` : rating.overallSampleCount < 8 ? `${rating.overallSampleCount}/8` : `${rating.overallSampleCount}명`}</strong><p className="public-rating-summary">{formatPublicRatingSummary(place)}</p></div><PublicRatingMeta place={place} /></div>
           <section className="rating-breakdown" aria-labelledby="rating-breakdown-title"><h2 id="rating-breakdown-title">평가 구성</h2><div><span>일반 회원</span><strong>{formatRatingGroup(rating.userScore, rating.userSampleCount)}</strong></div><div><span>리뷰어</span><strong>{formatRatingGroup(rating.reviewerScore, rating.reviewerSampleCount)}</strong></div><small>{reviewerWeightExplanation(rating.userSampleCount)}</small></section>
           {flavorPrint.status === "VISIBLE" ? <section className="flavor-print"><h2>Flavor Print</h2>{flavorPrint.dimensions.map((dimension) => <div key={dimension.key}><span>{dimension.key}</span><FlavorMeter dimension={dimension.key} value={dimension.median} /><strong>{dimension.median}/5</strong></div>)}</section> : <section className="flavor-print"><h2>Flavor Print</h2><p>리뷰어 평가 수집 중 · {flavorPrint.ratingCount}/3</p></section>}
-          <PlaceInformation place={place} />
+          <PlaceInformation place={place} phoneLicenseVerified={phoneLicenseVerified} />
           {photoOriginal && !photoOriginal.embed && <PlacePhotoOriginalLink source={photoOriginal} />}
           <PlaceSourcesSection sources={loaderData.verifiedSources} instagramPostUrl={loaderData.instagramPostUrl} instagramMediaKind={loaderData.instagramMediaKind} primaryUrl={photoOriginal?.url ?? null} />
           <fieldset className="contents"><legend className="sr-only">장소 평가와 저장</legend><VoteControl key={place.id} placeId={place.id} vote={loaderData.vote} voteEventId={loaderData.voteEventId} saved={loaderData.saved} signedIn={Boolean(loaderData.user)} returnTo={loaderData.returnTo} /></fieldset>

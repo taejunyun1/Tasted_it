@@ -3,12 +3,12 @@ import "../../styles/place-information.css";
 
 const weekdays = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
 
-export function PlaceInformation({ place }: { place: PlaceDetail }) {
+export function PlaceInformation({ place, phoneLicenseVerified = false }: { place: PlaceDetail; phoneLicenseVerified?: boolean }) {
   const hours = place.operatingHours ?? [];
   return <>
     <dl className="place-information">
       <div><dt>주소</dt><dd>{place.address}</dd></div>
-      <div><dt>전화</dt><dd>{place.phone?.trim() || "정보 미제공"}</dd></div>
+      <div><dt>전화</dt><dd>{place.phone?.trim() || "정보 미제공"}{place.phone?.trim() && phoneLicenseVerified ? <span className="place-information-source"> · 공공데이터 인허가 정보</span> : null}</dd></div>
       <div><dt>주차</dt><dd>{place.parkingSummary?.trim() || "정보 미확인"}</dd></div>
       <div><dt>장소 정보 확인일</dt><dd>{place.informationVerifiedOn ? <time dateTime={place.informationVerifiedOn}>{place.informationVerifiedOn}</time> : "확인 기록 없음"}</dd></div>
       <div><dt>영업시간</dt><dd>{hours.length ? <ul>{hours.map((day) => <li key={day.weekday}>
