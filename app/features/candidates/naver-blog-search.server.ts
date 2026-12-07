@@ -77,13 +77,14 @@ export function createNaverBlogSearchAdapter(
       }
 
       const url = new URL(useLegacy ? NAVER_LEGACY_BLOG_SEARCH_URL : NAVER_BLOG_SEARCH_URL);
-      url.search = new URLSearchParams({
+      const searchParams = new URLSearchParams({
         query: buildQuery(input),
         display: String(NAVER_BLOG_SEARCH_RESULT_LIMIT),
         start: "1",
         sort: "sim",
-        format: "json",
-      }).toString();
+      });
+      if (!useLegacy) searchParams.set("format", "json");
+      url.search = searchParams.toString();
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), NAVER_BLOG_SEARCH_TIMEOUT_MS);
       let responseReceived = false;
@@ -104,7 +105,7 @@ export function createNaverBlogSearchAdapter(
           throw new NaverLocalSearchError(controller.signal.aborted ? "NAVER_LOCAL_SEARCH_TIMEOUT" : "NAVER_LOCAL_SEARCH_UNAVAILABLE", !controller.signal.aborted);
         }
         responseReceived = true;
-        if (!response.ok) throw httpError(response.status);
+        if (!response.ok) throw httpError(response.status, useLegacy ? "LEGACY" : "API_HUB");
         let payload: unknown;
         try {
           payload = await response.json();
@@ -143,10 +144,11 @@ function buildQuery(input: NaverBlogSearchInput) {
   return `${input.businessName.trim()} ${input.address.trim().split(/\s+/).slice(0, 4).join(" ")}`.trim();
 }
 
-function httpError(status: number) {
-  if (status === 429) return new NaverLocalSearchError("NAVER_LOCAL_SEARCH_QUOTA", false, `HTTP_${status}`);
-  if (status >= 500 && status <= 599) return new NaverLocalSearchError("NAVER_LOCAL_SEARCH_UNAVAILABLE", true, `HTTP_${status}`);
-  return new NaverLocalSearchError("NAVER_LOCAL_SEARCH_REJECTED", false, `HTTP_${status}`);
+function httpError(status: number, authMode: "API_HUB" | "LEGACY") {
+  const detail = `${authMode}_HTTP_${status}`;
+  if (status === 429) return new NaverLocalSearchError("NAVER_LOCAL_SEARCH_QUOTA", false, detail);
+  if (status >= 500 && status <= 599) return new NaverLocalSearchError("NAVER_LOCAL_SEARCH_UNAVAILABLE", true, detail);
+  return new NaverLocalSearchError("NAVER_LOCAL_SEARCH_REJECTED", false, detail);
 }
 
 function projectResponse(payload: unknown) {

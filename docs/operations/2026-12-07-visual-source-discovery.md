@@ -104,3 +104,5 @@ Kakao와 NAVER Local Search만으로는 남은 장소의 정확한 시각 출처
 ### Blog Search 인증 fallback 운영 메모
 
 첫 production smoke에서 API HUB Blog Search가 `HTTP_401`을 반환했다. 같은 자격정보로 Local Search는 정상 동작하므로 API HUB application의 Blog Search 권한이 없는 상태로 판단한다. 이 제한을 우회하기 위해 worker에 이미 secret으로 존재하는 legacy Search credential이 있으면 Blog Search에만 공식 legacy endpoint `https://openapi.naver.com/v1/search/blog.json`과 `X-Naver-Client-*` 헤더를 사용한다. 전송 query와 저장 필드, 호출 한도, accounting은 동일하다. 이 fallback은 Blog Search가 API HUB application에서 활성화되면 제거하는 전환 조치이며, 외부 웹 검색 scraping을 허용하지 않는다.
+
+legacy endpoint에는 URL 확장자가 이미 JSON 형식을 나타내므로 `format=json` parameter를 보내지 않는다. 진단 메시지에는 credential 값이나 응답 본문 없이 `API_HUB`/`LEGACY` mode와 HTTP status만 남긴다.
