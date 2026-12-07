@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
 
 import { createDb, type AppDb } from "../../db/client.server";
@@ -80,6 +80,25 @@ export async function runPublicSyncCatchup(db: AppDb, input: CatchupPayload & {
   let continuedRunId: string | null = null;
 
   if (input.restartExhausted && input.continueExhausted) throw new Error("PUBLIC_SYNC_EXHAUSTED_MODE_CONFLICT");
+
+  if (input.continueExhausted && lastRun?.status === "RUNNING" && lastRun.leaseId && lastRun.leaseExpiresAt
+    && lastRun.leaseExpiresAt <= now() && lastRun.retryCount + 1 >= PUBLIC_SYNC_MAX_FAILURES) {
+    const continuedAt = now();
+    const continued = await db.update(publicDataSyncRuns).set({
+      retryCount: 0,
+      updatedAt: continuedAt,
+    }).where(and(
+      eq(publicDataSyncRuns.id, lastRun.id),
+      eq(publicDataSyncRuns.status, "RUNNING"),
+      isNotNull(publicDataSyncRuns.leaseId),
+      lte(publicDataSyncRuns.leaseExpiresAt, continuedAt),
+      gte(publicDataSyncRuns.retryCount, PUBLIC_SYNC_MAX_FAILURES - 1),
+      isNull(publicDataSyncRuns.cancelRequestedAt),
+    )).returning({ id: publicDataSyncRuns.id });
+    if (continued.length !== 1) throw new Error("PUBLIC_SYNC_CONTINUE_UNAVAILABLE");
+    continuedRunId = lastRun.id;
+    lastRun = { ...lastRun, retryCount: 0, updatedAt: continuedAt };
+  }
 
   if (input.continueExhausted && lastRun?.status === "FAILED" && lastRun.retryCount >= PUBLIC_SYNC_MAX_FAILURES && !lastRun.leaseId) {
     const continuedAt = input.now ?? new Date().toISOString();

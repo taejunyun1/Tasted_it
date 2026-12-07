@@ -168,6 +168,44 @@ describe("controlled public sync catch-up", () => {
     expect((await db.select().from(publicDataSyncRuns)).length).toBe(1);
   });
 
+  it("continues an explicitly exhausted interrupted run from its preserved next page", async () => {
+    const db = createDb(env.DB);
+    const runId = crypto.randomUUID();
+    await db.insert(publicDataSyncRuns).values({
+      id: runId,
+      sourceType: "REST_CAFE",
+      regionCode: "GWANGJU_JEONNAM",
+      addressField: "LOTNO_ADDR",
+      status: "RUNNING",
+      nextPage: 47,
+      totalCount: 28437,
+      retryCount: 2,
+      attempts: 12,
+      leaseId: "expired-lease",
+      leaseExpiresAt: "2026-12-06T20:00:00.000Z",
+      startedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const seenPages: number[] = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const pageNo = Number(new URL(String(input)).searchParams.get("pageNo"));
+      seenPages.push(pageNo);
+      return page([item(pageNo)], 10000);
+    });
+
+    const continued = await runPublicSyncCatchup(db, {
+      serviceKey: "key", sourceType: "REST_CAFE", addressField: "LOTNO_ADDR", maxPages: 1, batchCount: 1,
+      continueExhausted: true,
+      fetcher: fetcher as typeof fetch, retrySleep: async () => {}, batchSleep: async () => {}, now,
+    });
+
+    expect(continued).toMatchObject({ stopReason: "BATCH_LIMIT", continuedRunId: runId, restartedFromRunId: null, fetched: 1 });
+    expect(seenPages).toEqual([47]);
+    expect(continued.run).toMatchObject({ runId, status: "PENDING", nextPage: 48, retryCount: 1 });
+    expect((await db.select().from(publicDataSyncRuns)).length).toBe(1);
+  });
+
   it("hides the endpoint without a valid token and rejects malformed authorized payloads", async () => {
     const testEnv = { ...env, INTERNAL_OPS_TOKEN: "internal-token", DATA_GO_KR_SERVICE_KEY: "service-key" };
     const unauthenticated = await handlePublicSyncCatchupRequest(new Request(`https://example.test${PUBLIC_SYNC_CATCHUP_PATH}`, {
