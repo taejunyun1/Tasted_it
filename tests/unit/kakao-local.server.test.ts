@@ -4,6 +4,7 @@ import {
   KakaoLocalError,
   searchKakaoPlaces,
   searchKakaoPlacesByCategory,
+  searchKakaoBlogPosts,
 } from "../../app/features/places/kakao-local.server";
 
 const input = {
@@ -186,5 +187,38 @@ describe("searchKakaoPlaces", () => {
         && !rendered.includes(input.apiKey)
         && !rendered.includes("dapi.kakao.com");
     });
+  });
+});
+
+
+describe("searchKakaoBlogPosts", () => {
+  it("uses one bounded official blog search request and projects only review evidence fields", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
+      meta: { total_count: 1, pageable_count: 1, is_end: true },
+      documents: [{
+        title: "<b>미성해물칼국수</b> 방문기",
+        contents: "동문로 125에서 먹은 후기",
+        url: "https://example.tistory.com/123",
+        blogname: "공개 블로그",
+        thumbnail: "http://search3.kakaocdn.net/argon/130x130_85_c/example",
+        datetime: "2026-12-01T10:00:00.000+09:00",
+        extra: "not projected",
+      }],
+    })));
+
+    const result = await searchKakaoBlogPosts({ apiKey: input.apiKey, query: input.query, fetchImpl });
+
+    expect(result).toEqual({ documents: [{
+      title: "미성해물칼국수 방문기",
+      contents: "동문로 125에서 먹은 후기",
+      url: "https://example.tistory.com/123",
+      thumbnail: "http://search3.kakaocdn.net/argon/130x130_85_c/example",
+      datetime: "2026-12-01T10:00:00.000+09:00",
+    }] });
+    const [requestUrl, requestInit] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    const url = new URL(requestUrl);
+    expect(url.origin + url.pathname).toBe("https://dapi.kakao.com/v2/search/blog");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ query: input.query, sort: "accuracy", page: "1", size: "5" });
+    expect(new Headers(requestInit.headers).get("Authorization")).toBe("KakaoAK test-key");
   });
 });

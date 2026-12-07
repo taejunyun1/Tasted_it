@@ -2,10 +2,12 @@ import { z } from "zod";
 
 const KAKAO_KEYWORD_SEARCH_URL = "https://dapi.kakao.com/v2/local/search/keyword.json";
 const KAKAO_CATEGORY_SEARCH_URL = "https://dapi.kakao.com/v2/local/search/category.json";
+const KAKAO_BLOG_SEARCH_URL = "https://dapi.kakao.com/v2/search/blog";
 const KAKAO_SEARCH_TIMEOUT_MS = 3_000;
 const KAKAO_SEARCH_SIZE = 5;
 const KAKAO_SEARCH_MAX_SIZE = 15;
 const KAKAO_CATEGORY_SEARCH_SIZE = 15;
+const KAKAO_BLOG_SEARCH_SIZE = 5;
 const KAKAO_MAX_RADIUS_METERS = 1_000;
 
 const candidateSchema = z.object({
@@ -25,6 +27,31 @@ const responseSchema = z.object({
 }).strict();
 
 export type KakaoPlaceCandidate = z.infer<typeof candidateSchema>;
+
+const blogCandidateSchema = z.object({
+  title: z.string(),
+  contents: z.string(),
+  url: z.string().min(1),
+  thumbnail: z.string(),
+  datetime: z.string().min(1),
+}).strict();
+
+const blogResponseSchema = z.object({
+  documents: z.array(blogCandidateSchema).max(KAKAO_BLOG_SEARCH_SIZE),
+}).strict();
+
+export type KakaoBlogCandidate = {
+  title: string;
+  contents: string;
+  url: string;
+  thumbnail: string | null;
+  datetime: string;
+};
+
+export type KakaoBlogSearchResult = {
+  documents: KakaoBlogCandidate[];
+};
+
 
 export class KakaoLocalError extends Error {
   readonly code: string;
@@ -128,6 +155,56 @@ async function requestKakaoPlaces(url: URL, input: {
   }
 }
 
+export async function searchKakaoBlogPosts(input: {
+  apiKey: string;
+  query: string;
+  fetchImpl?: typeof fetch;
+}): Promise<KakaoBlogSearchResult> {
+  if (!input.apiKey.trim() || !input.query.trim() || input.query.length > 240) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
+  const url = new URL(KAKAO_BLOG_SEARCH_URL);
+  url.search = new URLSearchParams({
+    query: input.query,
+    sort: "accuracy",
+    page: "1",
+    size: String(KAKAO_BLOG_SEARCH_SIZE),
+  }).toString();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), KAKAO_SEARCH_TIMEOUT_MS);
+  try {
+    let response: Response;
+    try {
+      response = await (input.fetchImpl ?? fetch)(url.toString(), {
+        headers: { Authorization: `KakaoAK ${input.apiKey}` },
+        signal: controller.signal,
+      });
+    } catch {
+      if (controller.signal.aborted) throw new KakaoLocalError("KAKAO_REQUEST_TIMEOUT");
+      throw new KakaoLocalError("KAKAO_REQUEST_FAILED");
+    }
+    if (!response.ok) throw httpError(response.status);
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      if (controller.signal.aborted) throw new KakaoLocalError("KAKAO_REQUEST_TIMEOUT");
+      throw new KakaoLocalError("KAKAO_RESPONSE_INVALID");
+    }
+    const parsed = blogResponseSchema.safeParse(projectBlogResponse(body));
+    if (!parsed.success) throw new KakaoLocalError("KAKAO_RESPONSE_INVALID");
+    return {
+      documents: parsed.data.documents.map((document) => ({
+        title: stripMarkup(document.title).trim(),
+        contents: stripMarkup(document.contents).trim(),
+        url: document.url.trim(),
+        thumbnail: document.thumbnail.trim() ? document.thumbnail.trim() : null,
+        datetime: document.datetime,
+      })),
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 function validInput(input: { apiKey: string; query: string; longitude: number; latitude: number; radius?: number }) {
   return input.apiKey.trim().length > 0
     && input.query.trim().length > 0
@@ -170,6 +247,27 @@ function projectResponse(body: unknown, includePlaceUrl = false) {
       };
     }),
   };
+}
+
+function projectBlogResponse(body: unknown) {
+  if (!body || typeof body !== "object" || !("documents" in body) || !Array.isArray(body.documents)) return body;
+  return {
+    documents: body.documents.map((document) => {
+      if (!document || typeof document !== "object") return document;
+      const value = document as Record<string, unknown>;
+      return {
+        title: value.title,
+        contents: value.contents,
+        url: value.url,
+        thumbnail: typeof value.thumbnail === "string" ? value.thumbnail : "",
+        datetime: value.datetime,
+      };
+    }),
+  };
+}
+
+function stripMarkup(value: string) {
+  return value.replace(/<[^>]+>/g, "");
 }
 
 function numberValue(value: unknown) {
