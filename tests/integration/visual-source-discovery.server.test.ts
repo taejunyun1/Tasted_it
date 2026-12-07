@@ -218,6 +218,18 @@ describe("visual source discovery", () => {
     });
   });
 
+  it("uses a region-only Kakao blog query for the relaxed recovery strategy", async () => {
+    const target = await fixture();
+    const kakaoBlogSearch = vi.fn(async () => ({ documents: [] }));
+
+    const result = await runVisualSourceDiscovery(target.db, {
+      placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "kakao-blog-relaxed", kakaoBlogSearch,
+    });
+
+    expect(kakaoBlogSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 광주광역시 북구" });
+    expect(result).toMatchObject({ matched: 0, kakaoCalls: 0, kakaoBlogCalls: 1 });
+  });
+
   it("uses an exact-name exact-address NAVER blog post as reviewable visual provenance", async () => {
     const target = await fixture();
     const naverBlogSearch = vi.fn(async () => [{

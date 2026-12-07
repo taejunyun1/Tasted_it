@@ -20,7 +20,7 @@ export const KAKAO_BLOG_VISUAL_SOURCE_DAILY_LIMIT = 1_000;
 const payloadSchema = z.object({
   placeIds: z.array(z.string().trim().min(1).max(128)).min(1).max(VISUAL_SOURCE_DISCOVERY_MAX_PLACES),
   provider: z.enum(["NAVER", "KAKAO"]).default("NAVER"),
-  strategy: z.enum(["keyword", "category", "keyword-wide", "blog", "kakao-blog"]).default("keyword"),
+  strategy: z.enum(["keyword", "category", "keyword-wide", "blog", "kakao-blog", "kakao-blog-relaxed"]).default("keyword"),
 }).strict();
 
 type VisualSourceDiscoveryEnv = Pick<Env,
@@ -319,6 +319,11 @@ function visualBlogQuery(businessName: string, address: string) {
   return `${businessName.trim()} ${region} ${road ?? tokens.slice(2, 4).join(" ").replaceAll(",", "")}`.replace(/\s+/g, " ").trim();
 }
 
+function visualBlogRelaxedQuery(businessName: string, address: string) {
+  const tokens = address.trim().split(/\s+/).filter(Boolean);
+  return `${businessName.trim()} ${tokens.slice(0, 2).join(" ")}`.replace(/\s+/g, " ").trim();
+}
+
 function httpsKakaoThumbnailUrl(value: string | null) {
   if (!value) return null;
   try {
@@ -436,7 +441,7 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
   now: string;
   adapter: NaverLocalSearchAdapter;
   provider?: "NAVER" | "KAKAO";
-  kakaoStrategy?: "keyword" | "category" | "keyword-wide" | "kakao-blog";
+  kakaoStrategy?: "keyword" | "category" | "keyword-wide" | "kakao-blog" | "kakao-blog-relaxed";
   kakaoSearch?: KakaoVisualSearch;
   kakaoBlogSearch?: (input: { query: string }) => Promise<{ documents: KakaoBlogCandidate[] }>;
   naverStrategy?: "local" | "blog";
@@ -476,8 +481,8 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
         && row.licenseReviewStatus === "APPROVED"
         && (row.licenseAddress ?? row.licenseLotAddress)
         && hasPriorExactVerification(row)
-        && (input.kakaoStrategy === "kakao-blog" || (row.licenseLatitude != null && row.licenseLongitude != null))));
-    if (input.kakaoStrategy === "kakao-blog") {
+        && ((input.kakaoStrategy === "kakao-blog" || input.kakaoStrategy === "kakao-blog-relaxed") || (row.licenseLatitude != null && row.licenseLongitude != null))));
+    if (input.kakaoStrategy === "kakao-blog" || input.kakaoStrategy === "kakao-blog-relaxed") {
       const alreadyUsed = await kakaoBlogVisualCallsToday(db, input.now);
       if (alreadyUsed + callableRows.length > KAKAO_BLOG_VISUAL_SOURCE_DAILY_LIMIT) throw new Error("KAKAO_BLOG_VISUAL_SOURCE_DAILY_LIMIT");
     } else {
@@ -526,9 +531,10 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
     }
 
     try {
-      if (provider === "KAKAO" && input.kakaoStrategy === "kakao-blog") {
+      if (provider === "KAKAO" && (input.kakaoStrategy === "kakao-blog" || input.kakaoStrategy === "kakao-blog-relaxed")) {
         if (!input.kakaoBlogSearch) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
-        const providerResults = await input.kakaoBlogSearch({ query: visualBlogQuery(row.businessName, licenseAddress) });
+        const query = input.kakaoStrategy === "kakao-blog-relaxed" ? visualBlogRelaxedQuery(row.businessName, licenseAddress) : visualBlogQuery(row.businessName, licenseAddress);
+        const providerResults = await input.kakaoBlogSearch({ query });
         const candidates = providerResults.documents.map((candidate) => ({
           title: candidate.title,
           link: candidate.url,
@@ -664,8 +670,8 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
   }
 
   const scannedProviderRows = results.filter((item) => item.status !== "INELIGIBLE").length;
-  const kakaoBlogCalls = provider === "KAKAO" && input.kakaoStrategy === "kakao-blog" ? scannedProviderRows : 0;
-  const kakaoCalls = provider === "KAKAO" && input.kakaoStrategy !== "kakao-blog" ? scannedProviderRows * (input.kakaoStrategy === "category" ? 2 : 1) : 0;
+  const kakaoBlogCalls = provider === "KAKAO" && (input.kakaoStrategy === "kakao-blog" || input.kakaoStrategy === "kakao-blog-relaxed") ? scannedProviderRows : 0;
+  const kakaoCalls = provider === "KAKAO" && input.kakaoStrategy !== "kakao-blog" && input.kakaoStrategy !== "kakao-blog-relaxed" ? scannedProviderRows * (input.kakaoStrategy === "category" ? 2 : 1) : 0;
   const summary = {
     runId,
     provider,
@@ -716,7 +722,7 @@ export async function handleVisualSourceDiscoveryRequest(request: Request, env: 
   if (parsed.provider === "KAKAO" && parsed.strategy === "blog") {
     return Response.json({ error: { code: "INVALID_REQUEST", message: "blog strategy는 NAVER provider에만 사용할 수 있습니다." } }, { status: 400 });
   }
-  if (parsed.provider === "NAVER" && parsed.strategy === "kakao-blog") {
+  if (parsed.provider === "NAVER" && (parsed.strategy === "kakao-blog" || parsed.strategy === "kakao-blog-relaxed")) {
     return Response.json({ error: { code: "INVALID_REQUEST", message: "kakao-blog strategy는 KAKAO provider에만 사용할 수 있습니다." } }, { status: 400 });
   }
   if (parsed.provider === "NAVER") {
@@ -742,12 +748,12 @@ export async function handleVisualSourceDiscoveryRequest(request: Request, env: 
       naverBlogSearch: parsed.provider === "NAVER" && parsed.strategy === "blog"
         ? createNaverBlogSearchAdapter(naverEnv, { database: env.DB }).search
         : undefined,
-      kakaoSearch: parsed.provider === "KAKAO" && parsed.strategy !== "kakao-blog"
+      kakaoSearch: parsed.provider === "KAKAO" && parsed.strategy !== "kakao-blog" && parsed.strategy !== "kakao-blog-relaxed"
         ? (searchInput) => searchInput.categoryGroupCode
           ? searchKakaoPlacesByCategory({ ...searchInput, categoryGroupCode: searchInput.categoryGroupCode, apiKey: kakaoApiKey })
           : searchKakaoPlaces({ ...searchInput, apiKey: kakaoApiKey })
         : undefined,
-      kakaoBlogSearch: parsed.provider === "KAKAO" && parsed.strategy === "kakao-blog"
+      kakaoBlogSearch: parsed.provider === "KAKAO" && (parsed.strategy === "kakao-blog" || parsed.strategy === "kakao-blog-relaxed")
         ? (searchInput) => searchKakaoBlogPosts({ ...searchInput, apiKey: kakaoApiKey })
         : undefined,
     });

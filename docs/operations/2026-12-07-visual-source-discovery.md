@@ -143,3 +143,16 @@ deterministic 표본 50곳을 production에서 측정했다. 첫 단일 smoke `�
 전체 scan은 승인된 최대 619회를 정확히 사용해 완료했다. provider error는 0이었다. 원시 결과는 `NO_MATCH` 252, `AMBIGUOUS` 169, `LIKELY` 105, `MATCHED` 91, `INELIGIBLE` 2였다. 오프라인 검토에서는 여러 exact 후기를 보강 증거로 해석하고, 집계성·홍보성·무관 일상 글을 제외했다.
 
 첫 registry 반영은 보수적인 Tier A만 사용한다. exact 상호+exact 도로명/번호 증거가 있고, 상호가 post title에 직접 나타나며, 후기성 제목이고, roundup/집계/홍보/공사 글이 아니며, 원문 page와 og:image 실제성·해상도 검증을 통과하고 대표 이미지 수동 시각 검토까지 통과한 211곳만 반영한다. 상호가 title에 없는 59곳은 별도 검토 대상으로 남긴다. 대표 이미지가 무관한 여행 사진, multi-place roundup, generic text/logo placeholder, POS 광고, 정보가 없는 뚜껑 사진이거나 얼굴이 뚜렷한 selfie/단체 인물 사진인 11곳은 반영하지 않는다. 이 변경도 evidence만으로 자동 확정한 값이며 장소 상태나 사진 파일을 변경하지 않는다.
+
+## Kakao Blog relaxed recovery scan 승인 경계
+
+상태: GO — 이 변경을 포함한 Pull Request가 병합되면 아래 relaxed recovery scan 실행이 승인된다.
+
+첫 scan의 query는 상호+시/군+도로명/번호를 모두 포함해 검색 누락이 생길 수 있다. 따라서 strict scan에서 `NO_MATCH`였던 장소에 한해 상호+시/군만 사용하는 `kakao-blog-relaxed` 전략으로 재측정한다. 이 전략은 evidence를 더 넓게 수집할 뿐 매칭 기준을 완화하지 않는다. 반영에는 여전히 exact 상호와 exact 도로명/번호 증거, 후기성 검토, 원문/og:image 확인, 수동 시각 검토가 필요하다.
+
+승인 범위:
+
+1. 대상은 strict scan에서 `NO_MATCH`였던 장소 중 최대 250곳이다. link-only scan 최대 80회와 합산해 하루 내부 상한 1,000회를 넘지 않는다.
+2. 각 장소당 Kakao Blog Search 최대 1회, 재시도 없음, timeout 3초, 결과 5개, 직렬 batch만 허용한다.
+3. scan은 evidence만 수집한다. 장소 상태, 사진 파일, R2 객체, registry를 변경하지 않는다.
+4. 결과가 `MATCHED`여도 자동 반영하지 않고 Tier A/B와 같은 별도 검토 PR을 거친다.
