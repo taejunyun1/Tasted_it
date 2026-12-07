@@ -101,7 +101,8 @@ describe("place photo source links", () => {
     const place = { id: "03b8e2cd-9bfd-4f93-aa50-d2f4e5651b6a", name: "청죽골", address: "전남광주통합특별시 서구 천변좌로 56, 301동 1층 A101~A103호 (광천동, 힐스테이트 광천)" };
     const url = "https://place.map.kakao.com/1539436273";
     const source = reviewedPlacePhotoOriginal(place, { youtube: "true", threads: "true" });
-    expect(source).toEqual({ url, publisher: "카카오맵 · 장소 사진" });
+    expect(source).toMatchObject({ url, publisher: "카카오맵 · 장소 사진" });
+    expect(source?.imageUrl).toMatch(/^https:\/\/img\d\.kakaocdn\.net\/cthumb\/local\//);
     expect(reviewedPlacePhotoOriginal({ ...place, name: "다른 업소" })).toBeNull();
     expect(reviewedPlacePhotoOriginal({ ...place, address: `${place.address} 2층` })).toBeNull();
     expectExactPhotoSource(renderToStaticMarkup(createElement(PlacePhotoOriginalLink, { source: source! })), url);
@@ -111,7 +112,8 @@ describe("place photo source links", () => {
     const place = { id: "651bce5e-b1ad-47d5-ad0a-2ea001c951c7", name: "빵빵식육식당", address: "전남광주통합특별시 북구 청계로 48, 1층 (용봉동)" };
     const url = "https://place.map.kakao.com/2009757908";
     const source = reviewedPlacePhotoOriginal(place, { youtube: "true", threads: "true" });
-    expect(source).toEqual({ url, publisher: "카카오맵 · 장소 사진" });
+    expect(source).toMatchObject({ url, publisher: "카카오맵 · 장소 사진" });
+    expect(source?.imageUrl).toMatch(/^https:\/\/img\d\.kakaocdn\.net\/cthumb\/local\//);
     expect(reviewedPlacePhotoOriginal({ ...place, name: "다른 업소" }, { youtube: "true", threads: "true" })).toBeNull();
     expectExactPhotoSource(renderToStaticMarkup(createElement(PlacePhotoOriginalLink, { source: source! })), url);
   });

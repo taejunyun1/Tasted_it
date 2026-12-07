@@ -269,6 +269,7 @@ export default function PlaceDetail({ loaderData }: Route.ComponentProps) {
   }
   const { place, rating, flavorPrint, reviewPhotos, publicReviewers, poiPhoto, instagramPhoto, photoOriginal } = loaderData;
   const inlineOriginal = !poiPhoto && !instagramPhoto && photoOriginal?.embed ? photoOriginal : null;
+  const originalImageUrl = !poiPhoto && !instagramPhoto && !inlineOriginal ? photoOriginal?.imageUrl : null;
   const query = encodeURIComponent(place.address);
   return (
     <main id="main" className="detail shell">
@@ -278,7 +279,7 @@ export default function PlaceDetail({ loaderData }: Route.ComponentProps) {
         instagramPhoto ? <div className="min-w-0 bg-[var(--atlas-paper-deep)] p-4 sm:p-6">
           <PlaceInstagramPhoto photo={instagramPhoto} placeName={place.name} />
         </div> :
-        !inlineOriginal && <div className="detail-hero" data-has-photo={Boolean(place.heroImageUrl)}>{place.heroImageUrl ? <img src={place.heroImageUrl} alt={`${place.name} 대표`} /> : <span>{place.primaryCategory.emoji}<br />{place.tempCatalog ? "TEMP · 사진 미제공" : "아직 등록된 사진이 없어요."}</span>}</div>}
+        !inlineOriginal && <div className="detail-hero" data-has-photo={Boolean(place.heroImageUrl)}>{place.heroImageUrl || originalImageUrl ? <img src={place.heroImageUrl ?? originalImageUrl ?? undefined} alt={`${place.name} 대표`} referrerPolicy={originalImageUrl && !place.heroImageUrl ? "no-referrer" : undefined} /> : <span>{place.primaryCategory.emoji}<br />{place.tempCatalog ? "TEMP · 사진 미제공" : "아직 등록된 사진이 없어요."}</span>}</div>}
         <article className={inlineOriginal ? "detail-copy mx-auto w-full max-w-3xl border-0!" : "detail-copy"}>
           <p className="eyebrow">{place.primaryCategory.emoji} {place.primaryCategory.name} · {place.neighborhood}</p><h1>{place.name}</h1>
           {place.tempCatalog && <TempCatalogNotice info={place.tempCatalog} />}
