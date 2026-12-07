@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { classifyCandidate, getAuthoritativeSubtypeCategorySlug, getStrongestNameFoodCategorySlug } from "../../app/features/candidates/category-suggestion";
-import { decideCategoryAuthority, matchNaverLocalCategory } from "../../app/features/candidates/naver-local-category";
+import { decideCategoryAuthority, matchNaverLocalCategory, matchNaverLocalPlace } from "../../app/features/candidates/naver-local-category";
 
 const terminalSlugs = new Set([
   "bakery-detail",
@@ -212,4 +212,50 @@ describe("NAVER local category authority", () => {
       evidenceCodes: expect.arrayContaining(["NAVER_COORDINATES_WITHIN_100M"]),
     });
   });
+
+describe("NAVER verified local place matching", () => {
+  const input = {
+    businessName: "빵빵식육식당",
+    address: "광주광역시 북구 청계로 48",
+    latitude: 35.2,
+    longitude: 126.9,
+    regionCode: "GWANGJU" as const,
+  };
+
+  it("returns the single verified provider row and public place link needed for source attribution", () => {
+    const match = matchNaverLocalPlace({
+      ...input,
+      results: [{
+        name: "빵빵 식육식당",
+        category: "음식점>한식>육류,고기요리",
+        address: "광주광역시 북구 청계로 48",
+        latitude: 35.2,
+        longitude: 126.9,
+        link: "https://m.place.naver.com/restaurant/123456789/home",
+      }],
+    });
+
+    expect(match).toMatchObject({
+      status: "VERIFIED",
+      matchedName: "EXACT",
+      sameAddress: true,
+      closeCoordinates: true,
+      evidenceCodes: ["NAVER_EXACT_NAME", "NAVER_EXACT_ADDRESS"],
+      result: { link: "https://m.place.naver.com/restaurant/123456789/home" },
+    });
+  });
+
+  it("does not expose a candidate when multiple verified rows collide", () => {
+    const resultRow = {
+      name: "빵빵식육식당",
+      category: "음식점>한식",
+      address: "광주광역시 북구 청계로 48",
+      latitude: 35.2,
+      longitude: 126.9,
+      link: "https://m.place.naver.com/restaurant/123456789/home",
+    };
+    expect(matchNaverLocalPlace({ ...input, results: [resultRow, resultRow] })).toMatchObject({ status: "AMBIGUOUS", result: null });
+  });
+});
+
 });

@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { LAUNCH_NAVER_DAILY_BUDGET_TOTAL, getRegionPack, type RegionCode } from "../regions/region-pack";
 
-export type NaverAttemptSource = "PENDING_VERIFICATION" | "CATEGORY_REVERIFICATION" | "PLACE_LIVENESS" | "TEMP_GEOCODE" | "CATEGORY_V2";
+export type NaverAttemptSource = "PENDING_VERIFICATION" | "CATEGORY_REVERIFICATION" | "PLACE_LIVENESS" | "TEMP_GEOCODE" | "CATEGORY_V2" | "VISUAL_SOURCE_DISCOVERY";
 export type NaverAttemptContext = { source: NaverAttemptSource; runId?: string };
 export type ProviderEnv = { NAVER_LOCAL_SEARCH_DAILY_LIMIT?: string; NAVER_LOCAL_SEARCH_ENABLED?: string; NAVER_API_HUB_KEY_ID?: string; NAVER_API_HUB_KEY?: string };
 const provider = "NAVER_LOCAL_SEARCH";
-const sourceSchema = z.enum(["PENDING_VERIFICATION", "CATEGORY_REVERIFICATION", "PLACE_LIVENESS", "TEMP_GEOCODE", "CATEGORY_V2"]);
+const sourceSchema = z.enum(["PENDING_VERIFICATION", "CATEGORY_REVERIFICATION", "PLACE_LIVENESS", "TEMP_GEOCODE", "CATEGORY_V2", "VISUAL_SOURCE_DISCOVERY"]);
 export class NaverAccountingError extends Error {
   constructor(readonly code: "NAVER_LOCAL_SEARCH_QUOTA" | "NAVER_ACCOUNTING_UNAVAILABLE") { super(code); }
 }

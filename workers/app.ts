@@ -12,6 +12,7 @@ import { cleanupPilotPhotos } from "../app/features/ratings/student-review-pilot
 import { handleIntakeNaverVerificationRequest } from "../app/features/operations/intake-naver-verification.server";
 import { handlePublicSyncCatchupRequest } from "../app/features/operations/public-sync-catchup.server";
 import { handleRsiOnDemandRequest, runScheduledRsiSelfCheck } from "../app/features/operations/rsi-self-check.server";
+import { handleVisualSourceDiscoveryRequest } from "../app/features/operations/visual-source-discovery.server";
 
 const requestHandler = createRequestHandler(
   () => import("virtual:react-router/server-build"),
@@ -28,6 +29,8 @@ export default withDeploymentFence<Env & Pick<Cloudflare.Env,
     if (intakeNaver) return withSecurityHeaders(intakeNaver, request);
     const publicSyncCatchup = await handlePublicSyncCatchupRequest(request, env);
     if (publicSyncCatchup) return withSecurityHeaders(publicSyncCatchup, request);
+    const visualSourceDiscovery = await handleVisualSourceDiscoveryRequest(request, env);
+    if (visualSourceDiscovery) return withSecurityHeaders(visualSourceDiscovery, request);
     return withSecurityHeaders(await requestHandler(request), request, env.POI_INSTAGRAM_PHOTO_ENABLED, {
       threads: env.POI_THREADS_PHOTO_ENABLED,
       youtube: env.POI_YOUTUBE_VISUAL_ENABLED,

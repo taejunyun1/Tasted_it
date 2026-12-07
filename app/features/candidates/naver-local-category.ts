@@ -53,6 +53,19 @@ type MatchInput = {
   terminalSlugs: Set<string>;
 };
 
+export type NaverLocalPlaceMatchInput = Omit<MatchInput, "terminalSlugs">;
+
+export type NaverLocalPlaceMatchStatus = Exclude<NaverVerificationStatus, "FAILED" | "SKIPPED">;
+
+export type NaverLocalPlaceMatch = {
+  status: NaverLocalPlaceMatchStatus;
+  result: NaverLocalSearchResult | null;
+  matchedName: "EXACT" | "BRANCH" | null;
+  sameAddress: boolean;
+  closeCoordinates: boolean;
+  evidenceCodes: NaverEvidenceCode[];
+};
+
 type CategoryMapping = { slug: string; specificityScore: number };
 
 const specificCategoryMappings: ReadonlyArray<readonly [RegExp, string]> = [
@@ -156,31 +169,68 @@ function nameMatch(input: string, result: string) {
  * strings do not leave this pure function: callers persist the returned
  * internal category and evidence code only.
  */
-export function matchNaverLocalCategory(input: MatchInput): NaverLocalCategoryMatch {
+function scoreNaverLocalCandidates(input: NaverLocalPlaceMatchInput) {
   const inScope = input.results.filter((result) => inRequestedRegion(result.address, input.regionCode));
-  if (input.results.length > 0 && inScope.length === 0) return naverDecision("OUT_OF_SCOPE", null);
-
   const candidates = inScope.map((result) => {
     const matchedName = nameMatch(input.businessName, result.name);
     const sameAddress = normalizeAddress(input.address) === normalizeAddress(result.address);
     const closeCoordinates = input.latitude != null && input.longitude != null
       && distanceMeters(input.latitude, input.longitude, result.latitude, result.longitude) <= 100;
-    return { matchedName, sameAddress, closeCoordinates, categoryPath: result.category, mapped: mapCategory(result.category, input.terminalSlugs) };
+    return { result, matchedName, sameAddress, closeCoordinates };
   });
-  const verified = candidates.filter((candidate) => candidate.matchedName && (candidate.sameAddress || candidate.closeCoordinates));
-  if (verified.length > 1) return naverDecision("AMBIGUOUS", null);
-  if (verified.length === 1) {
-    const candidate = verified[0];
-    const evidenceCodes: NaverEvidenceCode[] = [
-      candidate.matchedName === "EXACT" ? "NAVER_EXACT_NAME" : "NAVER_BRANCH_NORMALIZED_NAME",
-      candidate.sameAddress ? "NAVER_EXACT_ADDRESS" : "NAVER_COORDINATES_WITHIN_100M",
-      candidate.mapped ? "NAVER_SPECIFIC_CATEGORY" : "NAVER_BROAD_CATEGORY",
-    ];
-    return { ...naverDecision("VERIFIED", candidate.mapped?.slug ?? null, 60, candidate.mapped?.specificityScore ?? 0, evidenceCodes),
-      matchedCategoryPath: candidate.sameAddress ? candidate.categoryPath : null };
+  return {
+    outOfScope: input.results.length > 0 && inScope.length === 0,
+    candidates,
+    verified: candidates.filter((candidate) => candidate.matchedName && (candidate.sameAddress || candidate.closeCoordinates)),
+  };
+}
+
+function placeMatchStatus(input: NaverLocalPlaceMatchInput) {
+  const scored = scoreNaverLocalCandidates(input);
+  if (scored.outOfScope) return { status: "OUT_OF_SCOPE" as const, scored, verified: null };
+  if (scored.verified.length > 1) return { status: "AMBIGUOUS" as const, scored, verified: null };
+  if (scored.verified.length === 1) return { status: "VERIFIED" as const, scored, verified: scored.verified[0] };
+  if (scored.candidates.some((candidate) => candidate.matchedName)) return { status: "LIKELY" as const, scored, verified: null };
+  return { status: "NO_MATCH" as const, scored, verified: null };
+}
+
+/**
+ * Returns the verified provider row only when the same conservative
+ * name+address/coordinate rule used for category verification identifies one
+ * unambiguous place. The row's public place link is provenance metadata; no
+ * rating, review count, description, or other provider payload is included.
+ */
+export function matchNaverLocalPlace(input: NaverLocalPlaceMatchInput): NaverLocalPlaceMatch {
+  const matched = placeMatchStatus(input);
+  const verified = matched.verified;
+  if (!verified) {
+    return { status: matched.status, result: null, matchedName: null, sameAddress: false, closeCoordinates: false, evidenceCodes: [] };
   }
-  if (candidates.some((candidate) => candidate.matchedName)) return naverDecision("LIKELY", null);
-  return naverDecision("NO_MATCH", null);
+  return {
+    status: "VERIFIED",
+    result: verified.result,
+    matchedName: verified.matchedName,
+    sameAddress: verified.sameAddress,
+    closeCoordinates: verified.closeCoordinates,
+    evidenceCodes: [
+      verified.matchedName === "EXACT" ? "NAVER_EXACT_NAME" : "NAVER_BRANCH_NORMALIZED_NAME",
+      verified.sameAddress ? "NAVER_EXACT_ADDRESS" : "NAVER_COORDINATES_WITHIN_100M",
+    ],
+  };
+}
+
+export function matchNaverLocalCategory(input: MatchInput): NaverLocalCategoryMatch {
+  const matched = placeMatchStatus(input);
+  if (!matched.verified) return naverDecision(matched.status, null);
+  const candidate = matched.verified;
+  const mapped = mapCategory(candidate.result.category, input.terminalSlugs);
+  const evidenceCodes: NaverEvidenceCode[] = [
+    candidate.matchedName === "EXACT" ? "NAVER_EXACT_NAME" : "NAVER_BRANCH_NORMALIZED_NAME",
+    candidate.sameAddress ? "NAVER_EXACT_ADDRESS" : "NAVER_COORDINATES_WITHIN_100M",
+    mapped ? "NAVER_SPECIFIC_CATEGORY" : "NAVER_BROAD_CATEGORY",
+  ];
+  return { ...naverDecision("VERIFIED", mapped?.slug ?? null, 60, mapped?.specificityScore ?? 0, evidenceCodes),
+    matchedCategoryPath: candidate.sameAddress ? candidate.result.category : null };
 }
 
 function authorityNaver(naver: NaverLocalCategoryMatch, confidenceScore: number, evidenceCodes = naver.evidenceCodes) {
