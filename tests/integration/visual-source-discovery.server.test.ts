@@ -81,7 +81,7 @@ describe("visual source discovery", () => {
     expect(result).toMatchObject({ requested: 1, scanned: 1, matched: 1, noPlaceLink: 0, ineligible: 0, providerErrors: 0 });
     expect(adapter.search).toHaveBeenCalledWith(
       { businessName: "빵빵식육식당", address: "광주광역시 북구 청계로 48", regionCode: "GWANGJU" },
-      { source: "VISUAL_SOURCE_DISCOVERY", runId: result.runId },
+      { source: "VISUAL_SOURCE_DISCOVERY" },
     );
     expect(result.results[0]).toMatchObject({
       placeId: target.id,
