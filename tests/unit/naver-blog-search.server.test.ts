@@ -49,4 +49,12 @@ describe("createNaverBlogSearchAdapter", () => {
     expect(parsed.searchParams.get("display")).toBe("5");
     expect(new Headers(init.headers).get("X-NCP-APIGW-API-KEY-ID")).toBe("id");
   });
+  it("keeps the non-secret upstream HTTP status in the diagnostic message", async () => {
+    const adapter = createNaverBlogSearchAdapter(env, { database: quotaDb(), fetchImpl: async () => new Response("no", { status: 403 }), clock: () => new Date("2026-12-07T14:00:00.000Z") });
+    await expect(adapter.search(input, { source: "VISUAL_SOURCE_DISCOVERY" })).rejects.toMatchObject({
+      code: "NAVER_LOCAL_SEARCH_REJECTED",
+      message: "NAVER_LOCAL_SEARCH_REJECTED:HTTP_403",
+    });
+  });
+
 });
