@@ -46,7 +46,7 @@ NAVER Local Search의 `link` 필드는 공식 문서상 업체 웹사이트 또�
 1. 대상은 같은 미커버 공개 non-intake 장소 최대 1,501곳이다. 사전 NAVER exact 검증이 없는 1곳은 Kakao를 호출하지 않으므로 예상 최대 호출은 1,500회다.
 2. 각 장소당 Kakao keyword search 최대 1회, 재시도 없음, 요청 timeout 3초, 직렬 batch 실행만 허용한다.
 3. 2026년 12월 visual-source Kakao 호출 상한은 1,500회다. endpoint는 `VISUAL_SOURCE_DISCOVERY` 감사 요약의 `kakaoCalls`를 합산해 상한을 넘는 batch를 첫 호출 전에 거부한다. 이 실행 동안 scheduled liveness 검증은 비활성 상태를 유지하고, visual scan이 월 상한을 모두 사용하면 2027년 1월 전까지 liveness를 켜지 않는다.
-4. Kakao에는 상호명, 인허가 주소, 인허가 좌표, 300m 반경만 전송한다. 회원 위치·계정·리뷰·개인정보는 전송하지 않는다.
+4. Kakao에는 상호명, 인허가 좌표, 300m 반경만 전송한다. 검색 query는 상호명만 사용하고 주소는 전송하지 않는다. 후보 선별은 서버에서 인허가 주소·좌표와 대조한다. 회원 위치·계정·리뷰·개인정보는 전송하지 않는다.
 5. 응답에서는 visual provenance context에만 `place_url`을 projection한다. 기존 liveness 호출은 `place_url`을 받지 않는다. 원시 payload, 전화번호, 설명, 리뷰 수는 저장하거나 반환하지 않는다.
 6. `MATCHED`는 FD6/CE7 음식점·카페이면서 exact 또는 지점명 정규화 이름이 일치하고, 정규화 주소 일치 또는 100m 이내 좌표가 확인된 단일 후보에만 허용한다. `place_url`도 `https://place.map.kakao.com/<numeric id>` 형태이고 후보 ID와 일치해야 한다.
 7. 발견 결과는 evidence artifact다. 장소 상태, 검수 stage, 사진 파일, R2 객체를 자동 변경하지 않는다. exact `id + name + address`가 production과 일치하는 `MATCHED` 결과만 별도 registry Pull Request로 반영한다.

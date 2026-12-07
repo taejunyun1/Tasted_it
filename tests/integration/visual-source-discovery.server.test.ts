@@ -135,7 +135,7 @@ describe("visual source discovery", () => {
     const result = await runVisualSourceDiscovery(target.db, { placeIds: [target.id], now, adapter, provider: "KAKAO", kakaoSearch });
 
     expect(kakaoSearch).toHaveBeenCalledWith(expect.objectContaining({
-      query: "빵빵식육식당 광주광역시 북구 청계로 48",
+      query: "빵빵식육식당",
       longitude: 126.9,
       latitude: 35.2,
       includePlaceUrl: true,
