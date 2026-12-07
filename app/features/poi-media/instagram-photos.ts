@@ -6814,11 +6814,11 @@ const CURATED_POSTS: readonly CuratedInstagramPost[] = [
   },
 ];
 
-export type PublicInstagramPhoto = { postUrl: string; embedUrl: string; mediaKind: "photo" | "video" };
+export type PublicInstagramPhoto = { postUrl: string; embedUrl: string };
 
 function instagramPhoto({ shortcode, path }: CuratedInstagramPost): PublicInstagramPhoto {
   const postUrl = `${INSTAGRAM_ORIGIN}/${path ?? "p"}/${shortcode}/`;
-  return { postUrl, embedUrl: `${postUrl}embed/`, mediaKind: path === "reel" ? "video" : "photo" };
+  return { postUrl, embedUrl: `${postUrl}embed/` };
 }
 
 export const CURATED_INSTAGRAM_POST_COUNT = CURATED_POSTS.length;

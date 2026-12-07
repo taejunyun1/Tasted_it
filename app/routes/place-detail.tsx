@@ -166,7 +166,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   return { place, publicOrigin, rating, flavorPrint, hiddenGem, reviewPhotos, publicReviewers,
     poiPhoto, instagramPhoto: photoSources?.instagramPhoto ?? null,
     photoOriginal: poiPhoto ? null : photoSources?.photoOriginal ?? null,
-    verifiedSources: poiPhoto ? [] : photoSources?.verifiedSources ?? [], instagramPostUrl: photoSources?.instagramPhoto?.postUrl ?? null, instagramMediaKind: photoSources?.instagramPhoto?.mediaKind ?? null,
+    verifiedSources: poiPhoto ? [] : photoSources?.verifiedSources ?? [], instagramPostUrl: photoSources?.instagramPhoto?.postUrl ?? null, instagramMediaKind: photoSources?.instagramPhoto ? (photoSources.instagramPhoto.postUrl.includes("/reel/") ? "video" as const : "photo" as const) : null,
     hasGoldenPick: goldenPicks.some((pick) => pick.placeId === place.id), user, vote: voteState?.value ?? null, voteEventId: voteState?.eventId ?? null, saved, returnTo };
 }
 
