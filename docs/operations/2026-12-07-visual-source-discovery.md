@@ -119,3 +119,21 @@ NAVER Blog Search는 production에서 API HUB와 legacy credential 모두 `HTTP_
 4. 자동 `MATCHED`는 normalized exact 상호와 normalized 도로명+번호가 제목·요약에 함께 있는 단일 후기로 제한한다. 도로명만 있거나 상호 일부만 있으면 `LIKELY` 검토 증거로만 남긴다. 짧은 상호는 자동 매칭하지 않는다. 허용 source host는 Naver Blog, Tistory, Brunch, Daum Blog 계열로 제한한다.
 5. 이 probe는 장소 상태, 사진 파일, R2 객체, registry를 변경하지 않는다. 결과 artifact를 검토한 뒤 원문과 실제 사진 표시를 별도 확인한 항목만 후속 registry Pull Request에 반영한다.
 6. 전체 확장은 이 문서만으로 승인되지 않는다. 표본의 exact match율, false-positive 위험, 실제 사진 존재율을 후속 PR에 기록하고 결정한다.
+
+## Kakao Blog 표본 측정과 전체 scan 승인 경계
+
+상태: GO — 이 변경을 포함한 Pull Request가 병합되면 아래 전체 scan 실행이 승인된다.
+
+deterministic 표본 50곳을 production에서 측정했다. 첫 단일 smoke `미성해물칼국수`는 `NO_MATCH`였고 이어서 49곳을 직렬 batch로 실행했다. 49곳 결과는 `MATCHED` 3, `AMBIGUOUS` 12, `LIKELY` 7, `NO_MATCH` 27, provider error 0이다. 총 50회 중 초과 호출은 없다.
+
+표본 검토에서 `AMBIGUOUS`의 대부분은 서로 다른 방문 후기가 같은 상호와 같은 도로명+번호를 독립적으로 확인한 사례였다. 집계성 공공데이터 글, 청소 홍보 글, 일상 diary, 야구 관람 글은 시각 출처로 부적합하므로 제외했다. 반대로 짧은 상호라도 exact 상호와 exact 도로명+번호가 함께 있는 여러 독립 후기는 수동 검토 대상이 될 수 있다.
+
+이 기준으로 고른 16곳(32%)은 모두 원문 page 확인에 성공했고 og:image가 실제 이미지·300×200 이상으로 검증됐다. 16곳의 대표 이미지를 시각 검토한 결과 모두 음식·메뉴·매장 외관과 관련됐다. 이 16곳만 이번 registry 반영 대상이다. 집계성 글과 무관한 일상 이미지는 반영하지 않는다.
+
+전체 scan 승인 범위:
+
+1. 대상은 render-type audit에서 `no_visual`로 분류된 최대 669곳이다. 표본 50곳은 이미 실행했으므로 추가 provider 호출은 최대 619회다.
+2. 각 장소당 Kakao Blog Search 최대 1회, 재시도 없음, timeout 3초, 결과 5개, 직렬 batch만 허용한다. 내부 하루 상한 1,000회와 `kakaoBlogCalls` accounting을 유지한다.
+3. scan은 evidence만 수집한다. 장소 상태, 사진 파일, R2 객체, registry를 변경하지 않는다.
+4. 결과는 오프라인에서 exact 상호+exact 도로명/번호, 후기성 제목, 집계성·홍보성·무관 일상 글 제외, og:image 실제성과 해상도, 대표 이미지 시각 검토를 거친 뒤 후속 registry Pull Request에만 반영한다. 여러 exact 후기가 있으면 서로 보강 증거로 보고 대표 1건만 고른다.
+5. 짧은 상호는 자동 반영하지 않는다. exact 상호와 exact 도로명+번호가 함께 있는 독립 후기가 있고 원문·이미지 검토를 통과한 경우에만 반영한다.
