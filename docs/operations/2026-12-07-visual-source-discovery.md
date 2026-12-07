@@ -144,6 +144,21 @@ deterministic 표본 50곳을 production에서 측정했다. 첫 단일 smoke `�
 
 첫 registry 반영은 보수적인 Tier A만 사용한다. exact 상호+exact 도로명/번호 증거가 있고, 상호가 post title에 직접 나타나며, 후기성 제목이고, roundup/집계/홍보/공사 글이 아니며, 원문 page와 og:image 실제성·해상도 검증을 통과하고 대표 이미지 수동 시각 검토까지 통과한 211곳만 반영한다. 상호가 title에 없는 59곳은 별도 검토 대상으로 남긴다. 대표 이미지가 무관한 여행 사진, multi-place roundup, generic text/logo placeholder, POS 광고, 정보가 없는 뚜껑 사진이거나 얼굴이 뚜렷한 selfie/단체 인물 사진인 11곳은 반영하지 않는다. 이 변경도 evidence만으로 자동 확정한 값이며 장소 상태나 사진 파일을 변경하지 않는다.
 
+## Kakao Blog Tier B와 link-only scan 승인 경계
+
+상태: GO — 이 변경을 포함한 Pull Request가 병합되면 아래 link-only scan 실행이 승인된다.
+
+첫 전체 scan의 loose 후보 59곳 중 og:image가 유효한 58곳을 대표 이미지 contact sheet와 제목 근거로 수동 검토했다. 지점 suffix가 빠졌더라도 distinctive한 핵심 상호가 제목에 있거나 이미지 자체가 exact 간판/매장인 경우, exact 상호+exact 도로명/번호 증거와 함께라면 반영할 수 있다. 이 기준에서 37곳을 추가 반영한다. 추가로 positive-review regex 때문에 누락됐지만 exact 상호가 제목에 있고 exact 도로명/번호 증거가 있는 second-pass 후보 17곳을 같은 수동 시각 검토로 확인해 15곳을 반영한다. 장례화환 상업 이미지와 간판 불일치 이미지 2곳은 제외한다.
+
+반영하지 않는 21곳의 사유는 공사/POS 설치 홍보, multi-place roundup·여행기, 상호 불일치, 집계성 목록, broad market/event 이미지, 무관한 풍경, 그리고 얼굴이 뚜렷한 인물 사진이다. `야미김밥`처럼 상호 변형 가능성이 있지만 corroboration이 부족한 항목은 추가 검토 없이 반영하지 않는다.
+
+link-only scan 승인 범위:
+
+1. 대상은 render-type audit에서 `external_link_only`로 분류된 최대 80곳이다. 기존 no_visual scan에 포함되지 않았다.
+2. 각 장소당 Kakao Blog Search 최대 1회, 재시도 없음, timeout 3초, 결과 5개, 직렬 batch만 허용한다. 현재 하루 내부 사용량 669회를 포함해 총 749회 이하로 유지한다.
+3. scan은 evidence만 수집한다. 장소 상태, 사진 파일, R2 객체, registry를 변경하지 않는다.
+4. 후속 반영은 Tier A/B와 같은 exact 증거, 후기성·집계성 제외, 원문/og:image 검증, 대표 이미지 수동 시각 검토, 인물·무관 이미지 제외를 통과한 경우만 별도 Pull Request로 한다.
+
 ## Kakao Blog relaxed recovery scan 승인 경계
 
 상태: GO — 이 변경을 포함한 Pull Request가 병합되면 아래 relaxed recovery scan 실행이 승인된다.
