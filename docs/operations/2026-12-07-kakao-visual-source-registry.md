@@ -49,3 +49,10 @@
 
 - `tests/unit/place-photo-sources.test.ts`에서 대표 Kakao exact identity와 오인 매칭 거부를 확인한다.
 - 배포 후 대표 장소 상세에서 외부 출처 링크를 확인한다.
+
+
+## Category recovery 결과 반영
+
+2026-12-07에 완료한 category recovery scan 689건의 최종 분포는 `MATCHED` 3건, `NO_MATCH` 657건, `LIKELY` 27건, `AMBIGUOUS` 1건, `INELIGIBLE` 1건, provider error 0건이다. Kakao 감사 호출 회계는 기존 1,500회를 포함해 2,876/3,000회다.
+
+이번 registry 반영은 production `id/name/address`와 exact 일치하고 canonical Kakao URL이 확인된 `MATCHED` 3건만 포함한다. `LIKELY` containment 후보와 `AMBIGUOUS`는 자동 반영하지 않았다.
