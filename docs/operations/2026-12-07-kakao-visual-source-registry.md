@@ -56,3 +56,10 @@
 2026-12-07에 완료한 category recovery scan 689건의 최종 분포는 `MATCHED` 3건, `NO_MATCH` 657건, `LIKELY` 27건, `AMBIGUOUS` 1건, `INELIGIBLE` 1건, provider error 0건이다. Kakao 감사 호출 회계는 기존 1,500회를 포함해 2,876/3,000회다.
 
 이번 registry 반영은 production `id/name/address`와 exact 일치하고 canonical Kakao URL이 확인된 `MATCHED` 3건만 포함한다. `LIKELY` containment 후보와 `AMBIGUOUS`는 자동 반영하지 않았다.
+
+
+## Category review 후보 수동 반영
+
+`LIKELY`/`AMBIGUOUS`는 자동 반영하지 않았다. 별도 수동 검수에서는 후보가 하나뿐이고, 상호 차이가 지점·수식어·공백 수준에 그치며, 기준 도로명주소 또는 좌표가 50m 이내로 일치하는 18건만 반영했다. 중복 후보(`하고스`), 포괄적 일반명(`충무김밥`, `주차장` 단독이 아닌 불명확 사례), 복합 업태(`마음한끼 마음한잔`), 시장/음식점 불일치(`준스시마켓`), 100m 초과 단독 근거, 복수 후보는 제외했다.
+
+같은 변경에서 category recall 신규 공개 장소 2곳의 검증된 사진 출처를 추가했다. `신금식당`은 로컬플레이스 페이지에 exact 가게 사진이 있고, `어반레시피`는 exact NAVER place `572610334`가 확인됐다. `8000냥 베트남쌀국수`는 아직 검증된 사진 출처가 없어 반영하지 않았다.
