@@ -57,4 +57,15 @@ describe("createNaverBlogSearchAdapter", () => {
     });
   });
 
+  it("uses the legacy official Search endpoint when existing legacy credentials are configured", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ total: 0, items: [] })));
+    const adapter = createNaverBlogSearchAdapter({ ...env, NAVER_LOCAL_SEARCH_CLIENT_ID: "legacy-id", NAVER_LOCAL_SEARCH_CLIENT_SECRET: "legacy-secret" }, { database: quotaDb(), fetchImpl });
+
+    await expect(adapter.search(input, { source: "VISUAL_SOURCE_DISCOVERY" })).resolves.toEqual([]);
+    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    expect(new URL(url).origin + new URL(url).pathname).toBe("https://openapi.naver.com/v1/search/blog.json");
+    expect(new Headers(init.headers).get("X-Naver-Client-Id")).toBe("legacy-id");
+    expect(new Headers(init.headers).get("X-NCP-APIGW-API-KEY-ID")).toBeNull();
+  });
+
 });

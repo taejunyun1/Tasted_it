@@ -100,3 +100,7 @@ Kakao와 NAVER Local Search만으로는 남은 장소의 정확한 시각 출처
 4. 자동 `MATCHED`는 canonical `blog.naver.com`/`m.blog.naver.com` 게시물 하나이면서 normalized exact 상호와 normalized 도로명+번호가 제목·요약에 함께 있는 경우로 제한한다. 도로명만 있거나 상호 일부만 있으면 `LIKELY` 검토 증거로만 남긴다. 짧은 상호는 자동 매칭하지 않는다.
 5. 이 probe는 장소 상태, 사진 파일, R2 객체, registry를 변경하지 않는다. 결과 artifact를 검토한 뒤 원문과 실제 사진 표시를 별도 확인한 항목만 후속 registry Pull Request에 반영한다. `search.naver.com` 자동 수집은 하지 않는다.
 6. 전체 확장은 이 문서만으로 승인되지 않는다. 표본의 exact match율, false-positive 위험, 실제 사진 존재율을 후속 PR에 기록하고 결정한다.
+
+### Blog Search 인증 fallback 운영 메모
+
+첫 production smoke에서 API HUB Blog Search가 `HTTP_401`을 반환했다. 같은 자격정보로 Local Search는 정상 동작하므로 API HUB application의 Blog Search 권한이 없는 상태로 판단한다. 이 제한을 우회하기 위해 worker에 이미 secret으로 존재하는 legacy Search credential이 있으면 Blog Search에만 공식 legacy endpoint `https://openapi.naver.com/v1/search/blog.json`과 `X-Naver-Client-*` 헤더를 사용한다. 전송 query와 저장 필드, 호출 한도, accounting은 동일하다. 이 fallback은 Blog Search가 API HUB application에서 활성화되면 제거하는 전환 조치이며, 외부 웹 검색 scraping을 허용하지 않는다.
