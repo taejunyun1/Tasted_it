@@ -346,6 +346,27 @@ const REVIEWED_SOURCES: readonly ReviewedSource[] = [
     url: "https://map.naver.com/p/entry/place/2029828674?placePath=%2Fphoto",
   },
   {
+    id: "place-intake-3e16279a2fdcddb88a1a1e4d",
+    name: "오얏리 돌솥밥",
+    address: "전남광주 북구 밤실로 178 (두암동)",
+    publisher: "뽈레 · 방문자 사진",
+    url: "https://polle.com/place/43LWra/%EC%98%A4%EC%96%8F%EB%A6%AC%20%EB%8F%8C%EC%86%A5%EB%B0%A5",
+  },
+  {
+    id: "place-intake-3f2b8b3eb070e409594c4921",
+    name: "부산집",
+    address: "전북 남원시 요천로 1411 (천거동)",
+    publisher: "식신 · 방문자 사진",
+    url: "https://www.siksinhot.com/P/272694",
+  },
+  {
+    id: "place-intake-e73a0c0b78b8858f71f99975",
+    name: "육모정",
+    address: "전북 남원시 숲정이1길 4 (죽항동)",
+    publisher: "다이닝코드 · 방문자 사진",
+    url: "https://www.diningcode.com/profile.php?rid=ldEKCMmOJbtU",
+  },
+  {
     id: "place-intake-88acd3da07011897bcc989e6",
     name: "새집추어탕",
     address: "전북 남원시 요천로 1397 (천거동)",
