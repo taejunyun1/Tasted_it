@@ -47,7 +47,7 @@ export function placeSnapshotStatement(database: D1Database, input: PlaceSnapsho
   ];
   if (publishing) {
     specs.push(
-      { key: "catalog", table: schema.places, where: "1", fields: ["id", "name", "address", "latitude", "longitude", "slug"], cap: 3000, array: true },
+      { key: "catalog", table: schema.places, where: "1", fields: ["id", "name", "address", "latitude", "longitude", "slug"], cap: 4000, array: true },
       { key: "intakeLinks", table: schema.placeIntakeReviewLinks, where: "work_item_id=(SELECT work_id FROM ctx)",
         fields: ["batchId", "position", "mode", "subjectName", "subjectAddress", "subjectLatitude", "subjectLongitude"] },
       { key: "intakeEntries", table: "place_intake_entries",

@@ -45,7 +45,7 @@ const defaults: Record<PublicDataSource, { slug: string; group: CategoryGroup }>
 
 export function extractNeighborhood(address: string | null | undefined) {
   if (!address) return null;
-  const isNeighborhood = (token: string) => /(?:동|읍|면|리)$/.test(token);
+  const isNeighborhood = (token: string) => /(?:동|읍|면|리|가)$/.test(token);
   const parenthesized = [...address.matchAll(/\(([^)]*)\)/g)].flatMap((match) => match[1].split(/[·,\s]+/)).find(isNeighborhood);
   if (parenthesized) return parenthesized;
   const tokens = address.split(/[·,()\s]+/).filter(isNeighborhood);
