@@ -74,3 +74,16 @@ NAVER Local Search의 `link` 필드는 공식 문서상 업체 웹사이트 또�
 4. 자동 `MATCHED` 규칙은 기존과 동일하게 FD6/CE7, exact/branch 이름, 정확 주소 또는 100m 이내 단일 후보에만 적용한다. 반경이 넓어도 원거리 후보만으로 자동 반영하지 않는다. 넓은 반경에서 발견된 containment/exact 원거리 후보는 `LIKELY` 검토 증거로만 남긴다.
 5. query는 상호명만 전송한다. 회원 위치·계정·리뷰·개인정보는 전송하지 않고 원시 payload, 전화번호, 설명은 저장하지 않는다.
 6. 표본 결과는 evidence artifact다. 장소 상태, 사진 파일, R2 객체는 변경하지 않는다. `MATCHED`만 production exact `id/name/address` 검증 후 별도 registry Pull Request에 반영한다.
+
+
+## Kakao 미리보기 이미지 표시 승인 경계
+
+상태: GO — 이 확장을 포함한 Pull Request가 병합되면 아래 범위만 추가 승인된다.
+
+기존 Kakao registry는 정확한 장소 원문 링크만 제공해 공개 화면의 hero에는 여전히 사진이 없었다. Kakao 장소 페이지의 Open Graph 미리보기 이미지는 원문 공유용 대표 이미지이며, 파일을 복사하거나 R2에 재호스팅하지 않고 원격 이미지 URL을 그대로 표시하는 방식으로 실제 시각 정보를 제공한다.
+
+1. 대상은 이미 exact `id/name/address` 검수를 통과해 registry에 있는 Kakao 장소 링크뿐이다.
+2. 공개 페이지에서 읽은 `og:image` 중 실제 장소·방문자·업체 이미지를 가리키는 `img*.kakaocdn.net/cthumb/local/` URL만 사용한다. 좌표 지도인 `staticmap.kakao.com`은 사진으로 계산하지 않고 제외한다. 이미지가 없거나 읽기에 실패한 항목은 기존 출처 링크만 유지한다.
+3. Worker는 런타임에 Kakao 페이지를 다시 크롤링하지 않고, 검수 시 고정된 URL만 registry에 둔다. 사진 파일 bytes를 저장·변형·재호스팅하지 않는다. 브라우저가 해당 장소 상세를 열 때 Kakao 이미지 서버에 직접 이미지를 요청한다. 이 개인정보 영향은 개인정보처리방침에 함께 반영한다.
+4. 원문과 이미지가 분리되지 않도록 기존 publisher와 정확한 Kakao 출처 링크를 계속 표시한다. 이미지는 대표 hero가 없고 POI/Instagram/TEMP 시각 자료가 없을 때만 사용한다. stronger visual이 있으면 기존 우선순위를 유지한다.
+5. 문제가 생기면 registry의 `imageUrl`만 제거하는 forward fix로 원문 링크 상태로 되돌린다. 삭제할 R2 객체는 없다.
