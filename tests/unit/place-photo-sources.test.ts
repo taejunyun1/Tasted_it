@@ -107,6 +107,15 @@ describe("place photo source links", () => {
     expectExactPhotoSource(renderToStaticMarkup(createElement(PlacePhotoOriginalLink, { source: source! })), url);
   });
 
+  it("links the category-recovered exact Kakao place page without an embed", () => {
+    const place = { id: "651bce5e-b1ad-47d5-ad0a-2ea001c951c7", name: "빵빵식육식당", address: "전남광주통합특별시 북구 청계로 48, 1층 (용봉동)" };
+    const url = "https://place.map.kakao.com/2009757908";
+    const source = reviewedPlacePhotoOriginal(place, { youtube: "true", threads: "true" });
+    expect(source).toEqual({ url, publisher: "카카오맵 · 장소 사진" });
+    expect(reviewedPlacePhotoOriginal({ ...place, name: "다른 업소" }, { youtube: "true", threads: "true" })).toBeNull();
+    expectExactPhotoSource(renderToStaticMarkup(createElement(PlacePhotoOriginalLink, { source: source! })), url);
+  });
+
   it("keeps the county video source available with its player independently gated", () => {
     const place = { id: "place-intake-f7a0d770e886c35979f8fd2a", name: "서성식당", address: "전남광주 해남군 중앙1로 282 (구교리)" };
     const original = reviewedPlacePhotoOriginal(place, { threads: "true" });

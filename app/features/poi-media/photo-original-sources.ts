@@ -1191,6 +1191,9 @@ const REVIEWED_SOURCES: readonly ReviewedSource[] = [
   { id: "a765ce64-edc7-41da-b125-d8172bbf506b", name: "그라제147", address: "전남광주통합특별시 영암군 군서면 구림로 147, 1층", publisher: "카카오맵 · 장소 사진", url: "https://place.map.kakao.com/422585201" },
   { id: "3955ec15-5045-4b6e-82ed-3291e675faad", name: "영산포정육식당", address: "전남광주통합특별시 나주시 예향로 3781 (이창동)", publisher: "카카오맵 · 장소 사진", url: "https://place.map.kakao.com/2113607665" },
   { id: "eab1d92b-d57b-43fa-b08e-4b7b72db8099", name: "틈", address: "전남광주통합특별시 여수시 소라면 죽림3길 17-3", publisher: "카카오맵 · 장소 사진", url: "https://place.map.kakao.com/1224004791" },
+  { id: "651bce5e-b1ad-47d5-ad0a-2ea001c951c7", name: "빵빵식육식당", address: "전남광주통합특별시 북구 청계로 48, 1층 (용봉동)", publisher: "카카오맵 · 장소 사진", url: "https://place.map.kakao.com/2009757908" },
+  { id: "cfc2b063-c4c7-4f49-bb17-81e7d551a0f0", name: "청이돈까스 곡성본점", address: "전남광주통합특별시 곡성군 곡성읍 곡성로 852", publisher: "카카오맵 · 장소 사진", url: "https://place.map.kakao.com/25537874" },
+  { id: "4e1d931f-cb6b-4326-b6b2-109e95209dc7", name: "연회", address: "전남광주통합특별시 광산구 풍영로101번안길 6, 1층 (흑석동)", publisher: "카카오맵 · 장소 사진", url: "https://place.map.kakao.com/1160367822" },
 ];
 
 export const THREADS_PHOTO_FRAME_SOURCES = REVIEWED_SOURCES.flatMap(({ embed }) =>
