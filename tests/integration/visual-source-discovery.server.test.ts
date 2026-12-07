@@ -150,6 +150,50 @@ describe("visual source discovery", () => {
     });
   });
 
+  it("uses bounded Kakao category recovery for an exact verified candidate", async () => {
+    const target = await fixture();
+    const food = {
+      id: "123456789", name: "빵빵식육식당", categoryGroupCode: "FD6",
+      address: "광주광역시 북구 청계로 48", roadAddress: "광주광역시 북구 청계로 48",
+      longitude: 126.9, latitude: 35.2, phone: null, placeUrl: "https://place.map.kakao.com/123456789",
+    };
+    const kakaoSearch = vi.fn(async (input: { categoryGroupCode?: string }) => ({
+      documents: input.categoryGroupCode === "FD6" ? [food, { ...food }] : [],
+    }));
+
+    const result = await runVisualSourceDiscovery(target.db, {
+      placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "category", kakaoSearch,
+    });
+
+    expect(kakaoSearch).toHaveBeenCalledTimes(2);
+    expect(kakaoSearch).toHaveBeenNthCalledWith(1, expect.objectContaining({ categoryGroupCode: "FD6", radius: 150, includePlaceUrl: true }));
+    expect(kakaoSearch).toHaveBeenNthCalledWith(2, expect.objectContaining({ categoryGroupCode: "CE7", radius: 150, includePlaceUrl: true }));
+    expect(result).toMatchObject({ matched: 1, kakaoCalls: 2 });
+    expect(result.results[0]).toMatchObject({
+      status: "MATCHED", kakaoPlaceId: "123456789", evidenceCodes: ["KAKAO_EXACT_NAME", "KAKAO_EXACT_ADDRESS"],
+    });
+  });
+
+  it("keeps a contained Kakao name as review evidence rather than an automatic match", async () => {
+    const target = await fixture();
+    const weak = {
+      id: "123456789", name: "식육식당", categoryGroupCode: "FD6",
+      address: "광주광역시 북구 청계로 48", roadAddress: "광주광역시 북구 청계로 48",
+      longitude: 126.9006, latitude: 35.2, phone: null, placeUrl: "https://place.map.kakao.com/123456789",
+    };
+    const kakaoSearch = vi.fn(async () => ({ documents: [weak] }));
+
+    const result = await runVisualSourceDiscovery(target.db, {
+      placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "category", kakaoSearch,
+    });
+
+    expect(result.results[0]).toMatchObject({ status: "LIKELY", photoUrl: null });
+    expect(result.results[0].reviewCandidates[0]).toMatchObject({
+      kakaoPlaceId: "123456789", nameEvidence: "CONTAINED", locationEvidence: "EXACT_ADDRESS",
+      placeUrl: "https://place.map.kakao.com/123456789",
+    });
+  });
+
   it("does not use an ambiguous Kakao candidate even when it has a place URL", async () => {
     const target = await fixture();
     const row = {
@@ -168,7 +212,7 @@ describe("visual source discovery", () => {
     const target = await fixture();
     await target.db.insert(adminAuditLogs).values({
       id: crypto.randomUUID(), actorUserId: null, action: "VISUAL_SOURCE_DISCOVERY", targetType: "OPERATIONS", targetId: crypto.randomUUID(),
-      afterState: JSON.stringify({ provider: "KAKAO", kakaoCalls: 1500 }), createdAt: now,
+      afterState: JSON.stringify({ provider: "KAKAO", kakaoCalls: 3000 }), createdAt: now,
     });
     const kakaoSearch = vi.fn();
 

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   KakaoLocalError,
   searchKakaoPlaces,
+  searchKakaoPlacesByCategory,
 } from "../../app/features/places/kakao-local.server";
 
 const input = {
@@ -138,6 +139,29 @@ describe("searchKakaoPlaces", () => {
       error: expect.objectContaining({ code: "KAKAO_REQUEST_TIMEOUT", retryable: false }),
     });
     vi.useRealTimers();
+  });
+
+  it("queries nearby food and cafe candidates through the official category endpoint", async () => {
+    const fetchImpl = vi.fn(async () => kakaoResponse());
+
+    const result = await searchKakaoPlacesByCategory({
+      apiKey: input.apiKey,
+      categoryGroupCode: "FD6",
+      longitude: input.longitude,
+      latitude: input.latitude,
+      radius: 150,
+      includePlaceUrl: true,
+      fetchImpl,
+    });
+
+    const [requestUrl, requestInit] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    const url = new URL(requestUrl);
+    expect(url.origin + url.pathname).toBe("https://dapi.kakao.com/v2/local/search/category.json");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      category_group_code: "FD6", x: "126.9", y: "35.1", radius: "150", size: "15", sort: "distance",
+    });
+    expect(new Headers(requestInit.headers).get("Authorization")).toBe("KakaoAK test-key");
+    expect(result.documents[0]).toMatchObject({ id: "123", placeUrl: "https://place.map.kakao.com/123" });
   });
 
   it("rejects malformed JSON without exposing request data", async () => {
