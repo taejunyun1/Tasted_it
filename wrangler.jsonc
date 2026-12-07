@@ -30,7 +30,11 @@
 		// RSI 자검. 기존 maintenance Promise.all에 넣지 않음. 끄려면 "false".
 		"RSI_CLOUDFLARE_ENABLED": "true",
 		// 검수된 Instagram 원문 embed만 장소 상세에 표시. 끄려면 "false".
-		"POI_INSTAGRAM_PHOTO_ENABLED": "true"
+		"POI_INSTAGRAM_PHOTO_ENABLED": "true",
+		// 검수된 Threads 원문 embed만 장소 상세에 표시. 끄려면 "false".
+		"POI_THREADS_PHOTO_ENABLED": "true",
+		// 검수된 YouTube nocookie embed만 장소 상세에 표시. 끄려면 "false".
+		"POI_YOUTUBE_VISUAL_ENABLED": "true"
 	},
 	"d1_databases": [
 		{
