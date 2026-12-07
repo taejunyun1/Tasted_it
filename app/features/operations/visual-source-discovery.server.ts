@@ -7,10 +7,22 @@ import { matchNaverLocalPlace } from "../candidates/naver-local-category";
 import { assertNaverLocalSearchEnabled, createNaverLocalSearchAdapter, NaverLocalSearchError, type NaverLocalSearchAdapter } from "../candidates/naver-local-search.server";
 import { INTERNAL_OPS_TOKEN_HEADER } from "./intake-naver-verification.server";
 import { rsiTokensMatch } from "./rsi-self-check.server";
-import { searchKakaoPlaces, searchKakaoPlacesByCategory, searchKakaoBlogPosts, KakaoLocalError, type KakaoBlogCandidate, type KakaoPlaceCandidate, type KakaoPlaceSearchResult } from "../places/kakao-local.server";
+import { searchKakaoPlaces, searchKakaoPlacesByCategory, searchKakaoBlogPosts, searchKakaoCafePosts, KakaoLocalError, type KakaoBlogCandidate, type KakaoPlaceCandidate, type KakaoPlaceSearchResult } from "../places/kakao-local.server";
 import { createNaverBlogSearchAdapter, type NaverBlogCandidate, type NaverBlogSearch } from "../candidates/naver-blog-search.server";
 import { normalizeLivenessName, sameLivenessName } from "../places/place-liveness";
 import { normalizePlaceIdentity, distanceMeters } from "../places/place-duplicate-policy";
+
+
+const KAKAO_CONTENT_STRATEGIES = new Set(["kakao-blog", "kakao-blog-relaxed", "kakao-cafe", "kakao-cafe-relaxed"]);
+function isKakaoContentScan(strategy: string | undefined) {
+  return strategy != null && KAKAO_CONTENT_STRATEGIES.has(strategy);
+}
+function isKakaoCafeScan(strategy: string | undefined) {
+  return strategy === "kakao-cafe" || strategy === "kakao-cafe-relaxed";
+}
+function isRelaxedContentScan(strategy: string | undefined) {
+  return strategy === "kakao-blog-relaxed" || strategy === "kakao-cafe-relaxed";
+}
 
 export const VISUAL_SOURCE_DISCOVERY_PATH = "/internal/visual-source-discovery";
 export const VISUAL_SOURCE_DISCOVERY_MAX_PLACES = 10;
@@ -20,7 +32,7 @@ export const KAKAO_BLOG_VISUAL_SOURCE_DAILY_LIMIT = 1_000;
 const payloadSchema = z.object({
   placeIds: z.array(z.string().trim().min(1).max(128)).min(1).max(VISUAL_SOURCE_DISCOVERY_MAX_PLACES),
   provider: z.enum(["NAVER", "KAKAO"]).default("NAVER"),
-  strategy: z.enum(["keyword", "category", "keyword-wide", "blog", "kakao-blog", "kakao-blog-relaxed"]).default("keyword"),
+  strategy: z.enum(["keyword", "category", "keyword-wide", "blog", "kakao-blog", "kakao-blog-relaxed", "kakao-cafe", "kakao-cafe-relaxed"]).default("keyword"),
 }).strict();
 
 type VisualSourceDiscoveryEnv = Pick<Env,
@@ -346,6 +358,8 @@ function canonicalVisualBlogPostUrl(value: string, allowGeneralBlogHosts: boolea
     const allowed = host === "brunch.co.kr"
       || host === "blog.daum.net"
       || host === "m.blog.daum.net"
+      || host === "cafe.daum.net"
+      || host === "m.cafe.daum.net"
       || host.endsWith(".tistory.com")
       || host.endsWith(".blog.me");
     if (!allowed || (url.protocol !== "https:" && url.protocol !== "http:")) return null;
@@ -441,9 +455,10 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
   now: string;
   adapter: NaverLocalSearchAdapter;
   provider?: "NAVER" | "KAKAO";
-  kakaoStrategy?: "keyword" | "category" | "keyword-wide" | "kakao-blog" | "kakao-blog-relaxed";
+  kakaoStrategy?: "keyword" | "category" | "keyword-wide" | "kakao-blog" | "kakao-blog-relaxed" | "kakao-cafe" | "kakao-cafe-relaxed";
   kakaoSearch?: KakaoVisualSearch;
   kakaoBlogSearch?: (input: { query: string }) => Promise<{ documents: KakaoBlogCandidate[] }>;
+  kakaoCafeSearch?: (input: { query: string }) => Promise<{ documents: KakaoBlogCandidate[] }>;
   naverStrategy?: "local" | "blog";
   naverBlogSearch?: NaverBlogSearch;
 }) {
@@ -481,8 +496,8 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
         && row.licenseReviewStatus === "APPROVED"
         && (row.licenseAddress ?? row.licenseLotAddress)
         && hasPriorExactVerification(row)
-        && ((input.kakaoStrategy === "kakao-blog" || input.kakaoStrategy === "kakao-blog-relaxed") || (row.licenseLatitude != null && row.licenseLongitude != null))));
-    if (input.kakaoStrategy === "kakao-blog" || input.kakaoStrategy === "kakao-blog-relaxed") {
+        && (isKakaoContentScan(input.kakaoStrategy) || (row.licenseLatitude != null && row.licenseLongitude != null))));
+    if (isKakaoContentScan(input.kakaoStrategy)) {
       const alreadyUsed = await kakaoBlogVisualCallsToday(db, input.now);
       if (alreadyUsed + callableRows.length > KAKAO_BLOG_VISUAL_SOURCE_DAILY_LIMIT) throw new Error("KAKAO_BLOG_VISUAL_SOURCE_DAILY_LIMIT");
     } else {
@@ -531,10 +546,11 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
     }
 
     try {
-      if (provider === "KAKAO" && (input.kakaoStrategy === "kakao-blog" || input.kakaoStrategy === "kakao-blog-relaxed")) {
-        if (!input.kakaoBlogSearch) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
-        const query = input.kakaoStrategy === "kakao-blog-relaxed" ? visualBlogRelaxedQuery(row.businessName, licenseAddress) : visualBlogQuery(row.businessName, licenseAddress);
-        const providerResults = await input.kakaoBlogSearch({ query });
+      if (provider === "KAKAO" && isKakaoContentScan(input.kakaoStrategy)) {
+        const contentSearch = isKakaoCafeScan(input.kakaoStrategy) ? input.kakaoCafeSearch : input.kakaoBlogSearch;
+        if (!contentSearch) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
+        const query = isRelaxedContentScan(input.kakaoStrategy) ? visualBlogRelaxedQuery(row.businessName, licenseAddress) : visualBlogQuery(row.businessName, licenseAddress);
+        const providerResults = await contentSearch({ query });
         const candidates = providerResults.documents.map((candidate) => ({
           title: candidate.title,
           link: candidate.url,
@@ -553,8 +569,8 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
         if (matched.candidate) {
           item.naverName = matched.candidate.candidate.title;
           item.naverAddress = null;
-          item.naverCategory = "KAKAO_BLOG";
-          item.evidenceCodes = ["KAKAO_BLOG_EXACT_NAME", "KAKAO_BLOG_EXACT_ADDRESS"];
+          item.naverCategory = isKakaoCafeScan(input.kakaoStrategy) ? "KAKAO_CAFE" : "KAKAO_BLOG";
+          item.evidenceCodes = isKakaoCafeScan(input.kakaoStrategy) ? ["KAKAO_CAFE_EXACT_NAME", "KAKAO_CAFE_EXACT_ADDRESS"] : ["KAKAO_BLOG_EXACT_NAME", "KAKAO_BLOG_EXACT_ADDRESS"];
           if (matched.status === "VERIFIED" && matched.candidate.canonicalUrl) {
             item.status = "MATCHED";
             item.photoUrl = matched.candidate.canonicalUrl;
@@ -670,8 +686,8 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
   }
 
   const scannedProviderRows = results.filter((item) => item.status !== "INELIGIBLE").length;
-  const kakaoBlogCalls = provider === "KAKAO" && (input.kakaoStrategy === "kakao-blog" || input.kakaoStrategy === "kakao-blog-relaxed") ? scannedProviderRows : 0;
-  const kakaoCalls = provider === "KAKAO" && input.kakaoStrategy !== "kakao-blog" && input.kakaoStrategy !== "kakao-blog-relaxed" ? scannedProviderRows * (input.kakaoStrategy === "category" ? 2 : 1) : 0;
+  const kakaoBlogCalls = provider === "KAKAO" && isKakaoContentScan(input.kakaoStrategy) ? scannedProviderRows : 0;
+  const kakaoCalls = provider === "KAKAO" && !isKakaoContentScan(input.kakaoStrategy) ? scannedProviderRows * (input.kakaoStrategy === "category" ? 2 : 1) : 0;
   const summary = {
     runId,
     provider,
@@ -722,8 +738,8 @@ export async function handleVisualSourceDiscoveryRequest(request: Request, env: 
   if (parsed.provider === "KAKAO" && parsed.strategy === "blog") {
     return Response.json({ error: { code: "INVALID_REQUEST", message: "blog strategy는 NAVER provider에만 사용할 수 있습니다." } }, { status: 400 });
   }
-  if (parsed.provider === "NAVER" && (parsed.strategy === "kakao-blog" || parsed.strategy === "kakao-blog-relaxed")) {
-    return Response.json({ error: { code: "INVALID_REQUEST", message: "kakao-blog strategy는 KAKAO provider에만 사용할 수 있습니다." } }, { status: 400 });
+  if (parsed.provider === "NAVER" && isKakaoContentScan(parsed.strategy)) {
+    return Response.json({ error: { code: "INVALID_REQUEST", message: "kakao-blog/kakao-cafe strategy는 KAKAO provider에만 사용할 수 있습니다." } }, { status: 400 });
   }
   if (parsed.provider === "NAVER") {
     try {
@@ -748,13 +764,16 @@ export async function handleVisualSourceDiscoveryRequest(request: Request, env: 
       naverBlogSearch: parsed.provider === "NAVER" && parsed.strategy === "blog"
         ? createNaverBlogSearchAdapter(naverEnv, { database: env.DB }).search
         : undefined,
-      kakaoSearch: parsed.provider === "KAKAO" && parsed.strategy !== "kakao-blog" && parsed.strategy !== "kakao-blog-relaxed"
+      kakaoSearch: parsed.provider === "KAKAO" && !isKakaoContentScan(parsed.strategy)
         ? (searchInput) => searchInput.categoryGroupCode
           ? searchKakaoPlacesByCategory({ ...searchInput, categoryGroupCode: searchInput.categoryGroupCode, apiKey: kakaoApiKey })
           : searchKakaoPlaces({ ...searchInput, apiKey: kakaoApiKey })
         : undefined,
       kakaoBlogSearch: parsed.provider === "KAKAO" && (parsed.strategy === "kakao-blog" || parsed.strategy === "kakao-blog-relaxed")
         ? (searchInput) => searchKakaoBlogPosts({ ...searchInput, apiKey: kakaoApiKey })
+        : undefined,
+      kakaoCafeSearch: parsed.provider === "KAKAO" && isKakaoCafeScan(parsed.strategy)
+        ? (searchInput) => searchKakaoCafePosts({ ...searchInput, apiKey: kakaoApiKey })
         : undefined,
     });
     return Response.json({ ok: true, ...result });

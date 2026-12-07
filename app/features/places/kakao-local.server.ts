@@ -3,6 +3,7 @@ import { z } from "zod";
 const KAKAO_KEYWORD_SEARCH_URL = "https://dapi.kakao.com/v2/local/search/keyword.json";
 const KAKAO_CATEGORY_SEARCH_URL = "https://dapi.kakao.com/v2/local/search/category.json";
 const KAKAO_BLOG_SEARCH_URL = "https://dapi.kakao.com/v2/search/blog";
+const KAKAO_CAFE_SEARCH_URL = "https://dapi.kakao.com/v2/search/cafe";
 const KAKAO_SEARCH_TIMEOUT_MS = 3_000;
 const KAKAO_SEARCH_SIZE = 5;
 const KAKAO_SEARCH_MAX_SIZE = 15;
@@ -160,8 +161,24 @@ export async function searchKakaoBlogPosts(input: {
   query: string;
   fetchImpl?: typeof fetch;
 }): Promise<KakaoBlogSearchResult> {
+  return searchKakaoDocuments(KAKAO_BLOG_SEARCH_URL, input);
+}
+
+export async function searchKakaoCafePosts(input: {
+  apiKey: string;
+  query: string;
+  fetchImpl?: typeof fetch;
+}): Promise<KakaoBlogSearchResult> {
+  return searchKakaoDocuments(KAKAO_CAFE_SEARCH_URL, input);
+}
+
+async function searchKakaoDocuments(endpoint: string, input: {
+  apiKey: string;
+  query: string;
+  fetchImpl?: typeof fetch;
+}): Promise<KakaoBlogSearchResult> {
   if (!input.apiKey.trim() || !input.query.trim() || input.query.length > 240) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
-  const url = new URL(KAKAO_BLOG_SEARCH_URL);
+  const url = new URL(endpoint);
   url.search = new URLSearchParams({
     query: input.query,
     sort: "accuracy",

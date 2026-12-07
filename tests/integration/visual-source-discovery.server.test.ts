@@ -230,6 +230,44 @@ describe("visual source discovery", () => {
     expect(result).toMatchObject({ matched: 0, kakaoCalls: 0, kakaoBlogCalls: 1 });
   });
 
+  it("uses a bounded Kakao cafe result with cafe evidence codes and accepts cafe.daum.net hosts", async () => {
+    const target = await fixture();
+    const kakaoBlogSearch = vi.fn(async () => ({ documents: [] }));
+    const kakaoCafeSearch = vi.fn(async () => ({ documents: [{
+      title: "빵빵식육식당 다녀왔어요",
+      contents: "청계로 48 맛집 후기",
+      url: "https://cafe.daum.net/examplecafe/abcd/42",
+      thumbnail: "",
+      datetime: "2026-12-02T10:00:00.000+09:00",
+    }] }));
+
+    const result = await runVisualSourceDiscovery(target.db, {
+      placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "kakao-cafe", kakaoBlogSearch, kakaoCafeSearch,
+    });
+
+    expect(kakaoCafeSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 광주광역시 북구 청계로 48" });
+    expect(kakaoBlogSearch).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ matched: 1, kakaoCalls: 0, kakaoBlogCalls: 1 });
+    expect(result.results[0]).toMatchObject({
+      status: "MATCHED",
+      naverCategory: "KAKAO_CAFE",
+      photoUrl: "https://cafe.daum.net/examplecafe/abcd/42",
+      evidenceCodes: ["KAKAO_CAFE_EXACT_NAME", "KAKAO_CAFE_EXACT_ADDRESS"],
+    });
+  });
+
+  it("uses a region-only Kakao cafe query for the relaxed cafe strategy", async () => {
+    const target = await fixture();
+    const kakaoCafeSearch = vi.fn(async () => ({ documents: [] }));
+
+    const result = await runVisualSourceDiscovery(target.db, {
+      placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "kakao-cafe-relaxed", kakaoCafeSearch,
+    });
+
+    expect(kakaoCafeSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 광주광역시 북구" });
+    expect(result).toMatchObject({ matched: 0, kakaoCalls: 0, kakaoBlogCalls: 1 });
+  });
+
   it("uses an exact-name exact-address NAVER blog post as reviewable visual provenance", async () => {
     const target = await fixture();
     const naverBlogSearch = vi.fn(async () => [{
