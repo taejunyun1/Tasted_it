@@ -10,6 +10,7 @@ const NAVER_WGS84_SCALE = 10_000_000;
 
 const itemSchema = z.object({
   title: z.string(),
+  link: z.string().optional(),
   category: z.string(),
   address: z.string(),
   roadAddress: z.string(),
@@ -28,6 +29,7 @@ export type NaverLocalSearchResult = {
   address: string;
   latitude: number;
   longitude: number;
+  link?: string;
 };
 
 export type NaverLocalSearchInput = {
@@ -135,7 +137,7 @@ export function createNaverLocalSearchAdapter(
         } catch {
           throw new NaverLocalSearchError(controller.signal.aborted ? "NAVER_LOCAL_SEARCH_TIMEOUT" : "NAVER_LOCAL_SEARCH_RESPONSE_INVALID");
         }
-        const parsed = responseSchema.safeParse(projectResponse(payload));
+        const parsed = responseSchema.safeParse(projectResponse(payload, context.source === "VISUAL_SOURCE_DISCOVERY"));
         if (!parsed.success) throw new NaverLocalSearchError("NAVER_LOCAL_SEARCH_RESPONSE_INVALID");
 
         const results = parsed.data.items.map(toResult);
@@ -177,7 +179,7 @@ function httpError(status: number) {
   return new NaverLocalSearchError("NAVER_LOCAL_SEARCH_REJECTED");
 }
 
-function projectResponse(payload: unknown) {
+function projectResponse(payload: unknown, includeLink = false) {
   if (!payload || typeof payload !== "object" || !("items" in payload) || !Array.isArray(payload.items)) return payload;
   const value = payload as Record<string, unknown>;
   const items = value.items as unknown[];
@@ -188,6 +190,7 @@ function projectResponse(payload: unknown) {
       const raw = item as Record<string, unknown>;
       return {
         title: raw.title,
+        ...(includeLink && typeof raw.link === "string" ? { link: raw.link } : {}),
         category: raw.category,
         address: raw.address,
         roadAddress: raw.roadAddress,
@@ -205,6 +208,7 @@ function toResult(item: z.infer<typeof itemSchema>): NaverLocalSearchResult {
     address: (item.roadAddress || item.address).trim(),
     latitude: coordinate(item.mapy),
     longitude: coordinate(item.mapx),
+    ...(item.link ? { link: item.link } : {}),
   };
 }
 

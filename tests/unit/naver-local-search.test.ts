@@ -83,6 +83,23 @@ describe("NAVER 지역검색 서버 어댑터", () => {
     expect(headers.get("X-NCP-APIGW-API-KEY")).toBe("test-api-key");
   });
 
+  it("keeps provider links out of normal category searches but exposes only the public link for visual source discovery", async () => {
+    const fetcher = vi.fn(async () => localResponse());
+    const adapter = createAccountedAdapter(enabledEnv, {
+      database: { batch: async () => [{}, {}, { meta: { changes: 1 } }], prepare: () => ({ bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) }) } as unknown as D1Database,
+      fetchImpl: fetcher,
+    });
+
+    await expect(adapter.search(searchInput, { source: "VISUAL_SOURCE_DISCOVERY" })).resolves.toEqual([{
+      name: "인생역전",
+      category: "음식점>술집>포장마차",
+      address: "광주광역시 광산구 임방울대로 825",
+      latitude: 35.22091,
+      longitude: 126.84989,
+      link: "https://example.invalid/place/never-store",
+    }]);
+  });
+
   it("fails closed when the feature is disabled without calling NAVER", async () => {
     const fetcher = vi.fn();
     const adapter = createNaverLocalSearchAdapter({ ...enabledEnv, NAVER_LOCAL_SEARCH_ENABLED: "false" }, fetcher);
