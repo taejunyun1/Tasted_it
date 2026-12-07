@@ -187,6 +187,37 @@ describe("visual source discovery", () => {
     });
   });
 
+
+
+  it("uses a bounded Kakao blog result as visual provenance when name and exact road evidence match", async () => {
+    const target = await fixture();
+    const kakaoBlogSearch = vi.fn(async () => ({ documents: [{
+      title: "빵빵식육식당 방문기",
+      contents: "청계로 48에서 방문한 사진 후기",
+      url: "https://example.tistory.com/123",
+      thumbnail: "http://search3.kakaocdn.net/argon/130x130_85_c/example",
+      datetime: "2026-12-01T10:00:00.000+09:00",
+    }] }));
+
+    const result = await runVisualSourceDiscovery(target.db, {
+      placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "kakao-blog", kakaoBlogSearch,
+    });
+
+    expect(kakaoBlogSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 광주광역시 북구 청계로 48" });
+    expect(result).toMatchObject({ matched: 1, kakaoCalls: 0, kakaoBlogCalls: 1 });
+    expect(result.results[0]).toMatchObject({
+      status: "MATCHED",
+      naverCategory: "KAKAO_BLOG",
+      photoUrl: "https://example.tistory.com/123",
+      evidenceCodes: ["KAKAO_BLOG_EXACT_NAME", "KAKAO_BLOG_EXACT_ADDRESS"],
+    });
+    expect(result.results[0].blogCandidates?.[0]).toMatchObject({
+      thumbnailUrl: "https://search3.kakaocdn.net/argon/130x130_85_c/example",
+      nameEvidence: "EXACT",
+      locationEvidence: "EXACT_ADDRESS",
+    });
+  });
+
   it("uses an exact-name exact-address NAVER blog post as reviewable visual provenance", async () => {
     const target = await fixture();
     const naverBlogSearch = vi.fn(async () => [{

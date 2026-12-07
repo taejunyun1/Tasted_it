@@ -106,3 +106,16 @@ Kakao와 NAVER Local Search만으로는 남은 장소의 정확한 시각 출처
 첫 production smoke에서 API HUB Blog Search가 `HTTP_401`을 반환했다. 같은 자격정보로 Local Search는 정상 동작하므로 API HUB application의 Blog Search 권한이 없는 상태로 판단한다. 이 제한을 우회하기 위해 worker에 이미 secret으로 존재하는 legacy Search credential이 있으면 Blog Search에만 공식 legacy endpoint `https://openapi.naver.com/v1/search/blog.json`과 `X-Naver-Client-*` 헤더를 사용한다. 전송 query와 저장 필드, 호출 한도, accounting은 동일하다. 이 fallback은 Blog Search가 API HUB application에서 활성화되면 제거하는 전환 조치이며, 외부 웹 검색 scraping을 허용하지 않는다.
 
 legacy endpoint에는 URL 확장자가 이미 JSON 형식을 나타내므로 `format=json` parameter를 보내지 않는다. 진단 메시지에는 credential 값이나 응답 본문 없이 `API_HUB`/`LEGACY` mode와 HTTP status만 남긴다.
+
+## Kakao Blog visual probe 표본 승인 경계
+
+상태: GO — 이 확장을 포함한 Pull Request가 병합되면 아래 표본 실행만 추가 승인된다.
+
+NAVER Blog Search는 production에서 API HUB와 legacy credential 모두 `HTTP_401`을 반환했다. 같은 Kakao REST key로 호출할 수 있는 공식 Daum Search Blog API는 별도 일일 quota가 있으므로, 남은 미커버 장소의 정확한 블로그 후기 evidence를 측정하는 데 사용한다.
+
+1. 대상은 현재 visual 미커버 장소 중 license-backed exact 검증이 있는 deterministic 표본 최대 50곳이다.
+2. 각 장소당 Kakao Blog Search 최대 1회, 재시도 없음, timeout 3초, 결과 5개, 직렬 batch만 허용한다. 예상 최대 50회다. 이 API는 Kakao Local 월간 scan 한도와 분리해 `kakaoBlogCalls`로 기록하고 하루 1,000회 내부 상한을 둔다. 공식 무료 일일 quota는 30,000회다.
+3. query는 상호명과 도로명 주소 앞부분만 사용한다. 회원 위치·계정·개인정보는 전송하지 않는다. blogname과 원시 payload는 저장하거나 반환하지 않는다. title, canonical source URL, 작성일, 대표 thumbnail URL, evidence class만 남긴다.
+4. 자동 `MATCHED`는 normalized exact 상호와 normalized 도로명+번호가 제목·요약에 함께 있는 단일 후기로 제한한다. 도로명만 있거나 상호 일부만 있으면 `LIKELY` 검토 증거로만 남긴다. 짧은 상호는 자동 매칭하지 않는다. 허용 source host는 Naver Blog, Tistory, Brunch, Daum Blog 계열로 제한한다.
+5. 이 probe는 장소 상태, 사진 파일, R2 객체, registry를 변경하지 않는다. 결과 artifact를 검토한 뒤 원문과 실제 사진 표시를 별도 확인한 항목만 후속 registry Pull Request에 반영한다.
+6. 전체 확장은 이 문서만으로 승인되지 않는다. 표본의 exact match율, false-positive 위험, 실제 사진 존재율을 후속 PR에 기록하고 결정한다.
