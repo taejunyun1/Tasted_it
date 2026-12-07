@@ -6,3 +6,8 @@
 .place-information dd {
   overflow-wrap: anywhere;
 }
+
+.place-information-source {
+  color: var(--color-neutral-500, #737373);
+  font-size: 0.75rem;
+}

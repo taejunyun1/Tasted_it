@@ -42,6 +42,18 @@ describe("place sources tab", () => {
     expect(sources.every((source) => source.imageUrl)).toBe(true);
   });
 
+  it("shows license provenance next to verified phones in place information", () => {
+    const information = readFileSync("app/components/places/PlaceInformation.tsx", "utf8");
+    const detailRoute = readFileSync("app/routes/place-detail.tsx", "utf8");
+    expect(information).toContain("공공데이터 인허가 정보");
+    expect(information).toContain("phoneLicenseVerified");
+    expect(detailRoute).toContain("placeSourceLinks");
+    expect(detailRoute).toContain("businessLicenses");
+    expect(detailRoute).toContain("phoneLicenseVerified");
+    // License phones only verify when digits match exactly.
+    expect(detailRoute).toContain("phoneDigits(row.phone) === placePhoneDigits");
+  });
+
   it("renders thumbnails with no-referrer attribution hygiene and source links", () => {
     expect(section).toContain('referrerPolicy="no-referrer"');
     expect(section).toContain('rel="noopener"');
