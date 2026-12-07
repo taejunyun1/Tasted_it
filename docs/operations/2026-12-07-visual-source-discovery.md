@@ -158,3 +158,16 @@ link-only scan 승인 범위:
 2. 각 장소당 Kakao Blog Search 최대 1회, 재시도 없음, timeout 3초, 결과 5개, 직렬 batch만 허용한다. 현재 하루 내부 사용량 669회를 포함해 총 749회 이하로 유지한다.
 3. scan은 evidence만 수집한다. 장소 상태, 사진 파일, R2 객체, registry를 변경하지 않는다.
 4. 후속 반영은 Tier A/B와 같은 exact 증거, 후기성·집계성 제외, 원문/og:image 검증, 대표 이미지 수동 시각 검토, 인물·무관 이미지 제외를 통과한 경우만 별도 Pull Request로 한다.
+
+## Kakao Blog relaxed recovery scan 승인 경계
+
+상태: GO — 이 변경을 포함한 Pull Request가 병합되면 아래 relaxed recovery scan 실행이 승인된다.
+
+첫 scan의 query는 상호+시/군+도로명/번호를 모두 포함해 검색 누락이 생길 수 있다. 따라서 strict scan에서 `NO_MATCH`였던 장소에 한해 상호+시/군만 사용하는 `kakao-blog-relaxed` 전략으로 재측정한다. 이 전략은 evidence를 더 넓게 수집할 뿐 매칭 기준을 완화하지 않는다. 반영에는 여전히 exact 상호와 exact 도로명/번호 증거, 후기성 검토, 원문/og:image 확인, 수동 시각 검토가 필요하다.
+
+승인 범위:
+
+1. 대상은 strict scan에서 `NO_MATCH`였던 장소 중 최대 250곳이다. link-only scan 최대 80회와 합산해 하루 내부 상한 1,000회를 넘지 않는다.
+2. 각 장소당 Kakao Blog Search 최대 1회, 재시도 없음, timeout 3초, 결과 5개, 직렬 batch만 허용한다.
+3. scan은 evidence만 수집한다. 장소 상태, 사진 파일, R2 객체, registry를 변경하지 않는다.
+4. 결과가 `MATCHED`여도 자동 반영하지 않고 Tier A/B와 같은 별도 검토 PR을 거친다.
