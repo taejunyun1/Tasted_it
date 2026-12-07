@@ -1495,6 +1495,7 @@ const REVIEWED_SOURCES: readonly ReviewedSource[] = [
   { id: "cb3af5ea-98fe-4122-b70f-02ce7c3f337d", name: "안채", address: "전남광주통합특별시 남구 봉선로9번길 8, 1층 (봉선동)", publisher: "네이버 블로그 · 방문 후기", url: "https://m.blog.naver.com/socool202607/224483919410", imageUrl: "https://blogthumb.pstatic.net/MjAyNjExMTlfMjcx/MDAxNzk1MDk3NzcxNTY4.SBiMsxN64BrLAB0Q-SYWHwXUoihV6Nr6iPEj6hq6-sog.o2FId5V4RDemVYgOQFj6p_NMYAYzmeLmVuB29Mf7aAEg.GIF/copy%A3%DF1A39E512%A3%AD65BA%A3%AD4DC0%A3%ADA5E6%A3%AD099E052B9EF2.gif?type=w2" },
   { id: "2b0dfba5-544d-431b-b2ac-0bf70b4d41e4", name: "루리컴퍼니", address: "전남광주통합특별시 무안군 일로읍 백련로 333, 회산백련지 느티나무길", publisher: "네이버 블로그 · 방문 후기", url: "https://m.blog.naver.com/hdgfsa77332/224413761334", imageUrl: "https://blogthumb.pstatic.net/MjAyNjA5MTZfMjk1/MDAxNzg5NTM4Mzk3OTAz.vz87X1d56XmaubT6eHEwYXbrc_fkEIFZ21ydf29aI8Mg.TdrwnGCapH7wLxduvoEQnuoggsDnuc_hSvVYoQldCigg.PNG/KakaoTalk_20260831_151230484.png?type=w2" },
 
+  { id: "03db319d-cc9c-4c1e-bd1f-e5b6ae389f88", name: "청매곰탕", address: "전남광주통합특별시 여수시 성산2길 6-4, 1층 (화장동)", publisher: "네이버 블로그 · 방문 후기", url: "https://m.blog.naver.com/doood12/224460662059", imageUrl: "https://blogthumb.pstatic.net/MjAyNjEwMzBfMTEg/MDAxNzkzMzU3NzQxNTMy.COCLuNT2vslMZDbAVDesP9eXEN1uHpWAJvOnOqFpXF0g.haNvK7-NoPxwNy7QZKH_c5TmS9E8mc5JVuv1aHzDy7sg.JPEG/output%A3%DF4115291117.jpg?type=w2" },
 ];
 
 export const THREADS_PHOTO_FRAME_SOURCES = REVIEWED_SOURCES.flatMap(({ embed }) =>
