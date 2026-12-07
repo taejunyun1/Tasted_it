@@ -27,6 +27,8 @@ type VisualSourceDiscoveryEnv = Pick<Env,
 > & {
   NAVER_API_HUB_KEY_ID?: string;
   NAVER_API_HUB_KEY?: string;
+  NAVER_LOCAL_SEARCH_CLIENT_ID?: string;
+  NAVER_LOCAL_SEARCH_CLIENT_SECRET?: string;
   INTERNAL_OPS_TOKEN?: string;
   KAKAO_REST_API_KEY?: string;
 };
@@ -614,6 +616,8 @@ export async function handleVisualSourceDiscoveryRequest(request: Request, env: 
     NAVER_LOCAL_SEARCH_DAILY_LIMIT: env.NAVER_LOCAL_SEARCH_DAILY_LIMIT,
     NAVER_API_HUB_KEY_ID: env.NAVER_API_HUB_KEY_ID ?? "",
     NAVER_API_HUB_KEY: env.NAVER_API_HUB_KEY ?? "",
+    NAVER_LOCAL_SEARCH_CLIENT_ID: env.NAVER_LOCAL_SEARCH_CLIENT_ID ?? "",
+    NAVER_LOCAL_SEARCH_CLIENT_SECRET: env.NAVER_LOCAL_SEARCH_CLIENT_SECRET ?? "",
   };
   if (parsed.provider === "KAKAO" && parsed.strategy === "blog") {
     return Response.json({ error: { code: "INVALID_REQUEST", message: "blog strategy는 NAVER provider에만 사용할 수 있습니다." } }, { status: 400 });

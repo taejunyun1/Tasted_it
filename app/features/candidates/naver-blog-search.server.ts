@@ -5,6 +5,7 @@ import { markNaverDispatch, NaverAccountingError, reserveNaverAttempt, settleNav
 import { NaverLocalSearchError, type NaverLocalSearchEnv } from "./naver-local-search.server";
 
 const NAVER_BLOG_SEARCH_URL = "https://naverapihub.apigw.ntruss.com/search/v1/blog";
+const NAVER_LEGACY_BLOG_SEARCH_URL = "https://openapi.naver.com/v1/search/blog.json";
 const NAVER_BLOG_SEARCH_TIMEOUT_MS = 4_000;
 const NAVER_BLOG_SEARCH_RESULT_LIMIT = 5;
 
@@ -19,6 +20,11 @@ const responseSchema = z.object({
   total: z.number().int().nonnegative(),
   items: z.array(itemSchema).max(NAVER_BLOG_SEARCH_RESULT_LIMIT),
 }).strict();
+
+type NaverBlogSearchEnv = NaverLocalSearchEnv & {
+  NAVER_LOCAL_SEARCH_CLIENT_ID?: string;
+  NAVER_LOCAL_SEARCH_CLIENT_SECRET?: string;
+};
 
 export type NaverBlogSearchInput = {
   businessName: string;
@@ -36,14 +42,16 @@ export type NaverBlogCandidate = {
 export type NaverBlogSearch = (input: NaverBlogSearchInput, context?: NaverAttemptContext) => Promise<NaverBlogCandidate[]>;
 
 export function createNaverBlogSearchAdapter(
-  env: NaverLocalSearchEnv,
+  env: NaverBlogSearchEnv,
   options: { database: D1Database; fetchImpl?: typeof fetch; clock?: () => Date },
 ): { search: NaverBlogSearch } {
   const fetchImpl = options.fetchImpl ?? fetch;
   const clock = options.clock ?? (() => new Date());
   return {
     async search(input, context) {
-      if (env.NAVER_LOCAL_SEARCH_ENABLED !== "true" || !env.NAVER_API_HUB_KEY_ID?.trim() || !env.NAVER_API_HUB_KEY?.trim()) {
+      const useLegacy = Boolean(env.NAVER_LOCAL_SEARCH_CLIENT_ID?.trim() && env.NAVER_LOCAL_SEARCH_CLIENT_SECRET?.trim());
+      const configured = useLegacy || Boolean(env.NAVER_API_HUB_KEY_ID?.trim() && env.NAVER_API_HUB_KEY?.trim());
+      if (env.NAVER_LOCAL_SEARCH_ENABLED !== "true" || !configured) {
         throw new NaverLocalSearchError("NAVER_LOCAL_SEARCH_DISABLED");
       }
       if (!validInput(input)) throw new NaverLocalSearchError("NAVER_LOCAL_SEARCH_REJECTED");
@@ -68,7 +76,7 @@ export function createNaverBlogSearchAdapter(
         throw new NaverLocalSearchError(error instanceof NaverAccountingError ? error.code : "NAVER_ACCOUNTING_UNAVAILABLE");
       }
 
-      const url = new URL(NAVER_BLOG_SEARCH_URL);
+      const url = new URL(useLegacy ? NAVER_LEGACY_BLOG_SEARCH_URL : NAVER_BLOG_SEARCH_URL);
       url.search = new URLSearchParams({
         query: buildQuery(input),
         display: String(NAVER_BLOG_SEARCH_RESULT_LIMIT),
@@ -83,7 +91,10 @@ export function createNaverBlogSearchAdapter(
         let response: Response;
         try {
           response = await fetchImpl(url.toString(), {
-            headers: {
+            headers: useLegacy ? {
+              "X-Naver-Client-Id": env.NAVER_LOCAL_SEARCH_CLIENT_ID!,
+              "X-Naver-Client-Secret": env.NAVER_LOCAL_SEARCH_CLIENT_SECRET!,
+            } : {
               "X-NCP-APIGW-API-KEY-ID": env.NAVER_API_HUB_KEY_ID,
               "X-NCP-APIGW-API-KEY": env.NAVER_API_HUB_KEY,
             },
