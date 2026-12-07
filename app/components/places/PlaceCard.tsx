@@ -42,7 +42,7 @@ export function PlaceCard({ place, selected = false, listItem = false, distanceM
         }
       }}>
         <div className="place-image">
-          {place.heroImageUrl ? <img src={place.heroImageUrl} alt="" /> : <span className="place-image__fallback"><i>{place.primaryCategory.emoji}</i>{place.tempCatalog ? "TEMP · 사진 미제공" : "RE:TASTE PICK"}</span>}
+          {place.heroImageUrl || place.visualImageUrl ? <img src={place.heroImageUrl ?? place.visualImageUrl ?? undefined} alt="" loading="lazy" referrerPolicy={!place.heroImageUrl && place.visualImageUrl ? "no-referrer" : undefined} /> : <span className="place-image__fallback"><i>{place.primaryCategory.emoji}</i>{place.tempCatalog ? "TEMP · 사진 미제공" : "RE:TASTE PICK"}</span>}
           <b>{place.primaryCategory.emoji} {place.primaryCategory.name}</b>
           {relayIndex && <em className="place-relay-index">{String(relayIndex).padStart(2, "0")}</em>}
         </div>

@@ -26,6 +26,7 @@ import { publicVenueVisibilityCondition } from "./public-venue-visibility.server
 import { attachTempCatalog } from "../temp-catalog/temp-catalog.server";
 import { PUBLIC_PLACE_PAGE_SIZE } from "./public-place-pagination";
 import { informationDate, publicOperatingDays } from "./public-information";
+import { reviewedPlacePhotoOriginal } from "../poi-media/photo-original-sources";
 
 interface UpsertPlaceInput {
   id: string;
@@ -273,6 +274,7 @@ async function selectPublicPlaces(
     phone: row.phone,
     parkingSummary: row.parkingSummary,
     heroImageUrl: row.heroImageUrl,
+    visualImageUrl: row.heroImageUrl ? null : reviewedPlacePhotoOriginal({ id: row.id, name: row.name, address: row.address })?.imageUrl ?? null,
     searchText: row.searchText,
     kakaoPlaceId: row.kakaoPlaceId,
     informationVerifiedOn: informationDate(row.lastVerifiedAt),
