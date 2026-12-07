@@ -1,8 +1,10 @@
 import { z } from "zod";
 
 const KAKAO_KEYWORD_SEARCH_URL = "https://dapi.kakao.com/v2/local/search/keyword.json";
+const KAKAO_CATEGORY_SEARCH_URL = "https://dapi.kakao.com/v2/local/search/category.json";
 const KAKAO_SEARCH_TIMEOUT_MS = 3_000;
 const KAKAO_SEARCH_SIZE = 5;
+const KAKAO_CATEGORY_SEARCH_SIZE = 15;
 const KAKAO_MAX_RADIUS_METERS = 1_000;
 
 const candidateSchema = z.object({
@@ -58,7 +60,40 @@ export async function searchKakaoPlaces(input: {
     radius: String(normalizedRadius(input.radius)),
     size: String(KAKAO_SEARCH_SIZE),
   }).toString();
+  return requestKakaoPlaces(url, input);
+}
 
+export async function searchKakaoPlacesByCategory(input: {
+  apiKey: string;
+  categoryGroupCode: "FD6" | "CE7";
+  longitude: number;
+  latitude: number;
+  radius?: number;
+  includePlaceUrl?: boolean;
+  fetchImpl?: typeof fetch;
+}): Promise<KakaoPlaceSearchResult> {
+  if (!input.apiKey.trim() || !Number.isFinite(input.longitude) || !Number.isFinite(input.latitude)
+    || (input.radius !== undefined && (!Number.isFinite(input.radius) || input.radius <= 0))) {
+    throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
+  }
+
+  const url = new URL(KAKAO_CATEGORY_SEARCH_URL);
+  url.search = new URLSearchParams({
+    category_group_code: input.categoryGroupCode,
+    x: String(input.longitude),
+    y: String(input.latitude),
+    radius: String(normalizedRadius(input.radius)),
+    size: String(KAKAO_CATEGORY_SEARCH_SIZE),
+    sort: "distance",
+  }).toString();
+  return requestKakaoPlaces(url, input);
+}
+
+async function requestKakaoPlaces(url: URL, input: {
+  apiKey: string;
+  includePlaceUrl?: boolean;
+  fetchImpl?: typeof fetch;
+}): Promise<KakaoPlaceSearchResult> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), KAKAO_SEARCH_TIMEOUT_MS);
   try {

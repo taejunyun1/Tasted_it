@@ -45,10 +45,19 @@ NAVER Local Search의 `link` 필드는 공식 문서상 업체 웹사이트 또�
 
 1. 대상은 같은 미커버 공개 non-intake 장소 최대 1,501곳이다. 사전 NAVER exact 검증이 없는 1곳은 Kakao를 호출하지 않으므로 예상 최대 호출은 1,500회다.
 2. 각 장소당 Kakao keyword search 최대 1회, 재시도 없음, 요청 timeout 3초, 직렬 batch 실행만 허용한다.
-3. 2026년 12월 visual-source Kakao 호출 상한은 1,500회다. endpoint는 `VISUAL_SOURCE_DISCOVERY` 감사 요약의 `kakaoCalls`를 합산해 상한을 넘는 batch를 첫 호출 전에 거부한다. 이 실행 동안 scheduled liveness 검증은 비활성 상태를 유지하고, visual scan이 월 상한을 모두 사용하면 2027년 1월 전까지 liveness를 켜지 않는다.
+3. 1차 keyword scan의 2026년 12월 visual-source Kakao 호출 상한은 1,500회였고 모두 사용했다. category recovery를 승인하는 경우 월 상한은 3,000회로 조정한다. endpoint는 `VISUAL_SOURCE_DISCOVERY` 감사 요약의 `kakaoCalls`를 합산해 상한을 넘는 batch를 첫 호출 전에 거부한다. 이 실행 동안 scheduled liveness 검증은 비활성 상태를 유지하고, visual scan이 월 상한을 모두 사용하면 2027년 1월 전까지 liveness를 켜지 않는다.
 4. Kakao에는 상호명, 인허가 좌표, 300m 반경만 전송한다. 검색 query는 상호명만 사용하고 주소는 전송하지 않는다. 후보 선별은 서버에서 인허가 주소·좌표와 대조한다. 회원 위치·계정·리뷰·개인정보는 전송하지 않는다.
 5. 응답에서는 visual provenance context에만 `place_url`을 projection한다. 기존 liveness 호출은 `place_url`을 받지 않는다. 원시 payload, 전화번호, 설명, 리뷰 수는 저장하거나 반환하지 않는다.
 6. `MATCHED`는 FD6/CE7 음식점·카페이면서 exact 또는 지점명 정규화 이름이 일치하고, 정규화 주소 일치 또는 100m 이내 좌표가 확인된 단일 후보에만 허용한다. `place_url`도 `https://place.map.kakao.com/<numeric id>` 형태이고 후보 ID와 일치해야 한다.
 7. 발견 결과는 evidence artifact다. 장소 상태, 검수 stage, 사진 파일, R2 객체를 자동 변경하지 않는다. exact `id + name + address`가 production과 일치하는 `MATCHED` 결과만 별도 registry Pull Request로 반영한다.
 8. 인증 실패 또는 429가 발생하면 runner와 endpoint 처리를 즉시 중단한다. timeout/5xx는 해당 장소만 `PROVIDER_ERROR`로 남기고 진행하되 실패율이 높으면 runner를 멈춘다.
 9. rollback은 registry 반영 전이라면 endpoint 호출 중단과 이전 Worker 배포다. registry 반영 후에는 entries를 제거하는 forward fix를 배포한다. 외부 사진 파일이나 R2 객체는 생성하지 않는다.
+
+
+## Category recovery 후속 승인 경계
+
+1. 대상은 1차 keyword scan에서 `MATCHED`가 아니었던 장소만이다. 이미 `MATCHED`인 812곳은 다시 호출하지 않는다.
+2. category recovery는 장소당 공식 Kakao category endpoint를 `FD6`, `CE7` 각 1회씩 최대 2회 호출한다. 반경 150m, 거리순, 결과 15개, 직렬 batch, 재시도 없음 원칙을 유지한다.
+3. exact/branch 이름만 기존과 같이 100m 또는 정확 주소 근거로 자동 `MATCHED`가 될 수 있다. containment 이름(strict substring 길이 3 이상)은 자동 매칭하지 않고 `LIKELY` 검토 후보로만 남긴다. 둘 이상의 exact/branch 후보가 검증되면 `AMBIGUOUS`로 남긴다.
+4. category recovery는 raw payload를 저장하지 않는다. 다만 재호출을 피하기 위해 exact/branch/contained 관계가 있는 음식점·카페 후보 최대 3건의 projected 검토 필드(장소 ID, 상호, 주소, 카테고리, 거리, 이름·위치 근거, canonical URL)만 artifact에 남긴다. 장소 상태, 사진 파일, R2 객체는 변경하지 않는다.
+5. 예상 최대 추가 호출은 688곳 × 2회 = 1,376회다. 기존 1,500회와 합산하면 2,876회이며 3,000회 상한 안에 남는 124회는 smoke/오류 회계 여유다.
