@@ -187,6 +187,49 @@ describe("visual source discovery", () => {
     });
   });
 
+  it("uses an exact-name exact-address NAVER blog post as reviewable visual provenance", async () => {
+    const target = await fixture();
+    const naverBlogSearch = vi.fn(async () => [{
+      title: "빵빵식육식당 방문기",
+      link: "https://blog.naver.com/example/223000000001",
+      description: "청계로 48에서 방문한 사진 후기",
+      postdate: "20261201",
+    }]);
+
+    const result = await runVisualSourceDiscovery(target.db, {
+      placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "NAVER", naverStrategy: "blog", naverBlogSearch,
+    });
+
+    expect(naverBlogSearch).toHaveBeenCalledWith(
+      { businessName: "빵빵식육식당", address: "광주광역시 북구 청계로 48", regionCode: "GWANGJU" },
+      { source: "VISUAL_SOURCE_DISCOVERY" },
+    );
+    expect(result.results[0]).toMatchObject({
+      status: "MATCHED",
+      naverCategory: "NAVER_BLOG",
+      photoUrl: "https://m.blog.naver.com/example/223000000001",
+      evidenceCodes: ["NAVER_BLOG_EXACT_NAME", "NAVER_BLOG_EXACT_ADDRESS"],
+    });
+    expect(result.results[0].blogCandidates?.[0]).toMatchObject({ nameEvidence: "EXACT", locationEvidence: "EXACT_ADDRESS" });
+  });
+
+  it("keeps a NAVER blog post without exact road-number evidence as review-only", async () => {
+    const target = await fixture();
+    const naverBlogSearch = vi.fn(async () => [{
+      title: "빵빵식육식당 방문기",
+      link: "https://blog.naver.com/example/223000000001",
+      description: "청계로에서 방문한 후기",
+      postdate: "20261201",
+    }]);
+
+    const result = await runVisualSourceDiscovery(target.db, {
+      placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "NAVER", naverStrategy: "blog", naverBlogSearch,
+    });
+
+    expect(result.results[0]).toMatchObject({ status: "LIKELY", photoUrl: null });
+    expect(result.results[0].blogCandidates?.[0]).toMatchObject({ locationEvidence: "ROAD_ONLY" });
+  });
+
   it("keeps a contained Kakao name as review evidence rather than an automatic match", async () => {
     const target = await fixture();
     const weak = {

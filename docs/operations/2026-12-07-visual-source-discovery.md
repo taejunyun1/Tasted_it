@@ -87,3 +87,16 @@ NAVER Local Search의 `link` 필드는 공식 문서상 업체 웹사이트 또�
 3. Worker는 런타임에 Kakao 페이지를 다시 크롤링하지 않고, 검수 시 고정된 URL만 registry에 둔다. 사진 파일 bytes를 저장·변형·재호스팅하지 않는다. 브라우저가 해당 장소 상세를 열 때 Kakao 이미지 서버에 직접 이미지를 요청한다. 이 개인정보 영향은 개인정보처리방침에 함께 반영한다.
 4. 원문과 이미지가 분리되지 않도록 기존 publisher와 정확한 Kakao 출처 링크를 계속 표시한다. 이미지는 대표 hero가 없고 POI/Instagram/TEMP 시각 자료가 없을 때만 사용한다. stronger visual이 있으면 기존 우선순위를 유지한다.
 5. 문제가 생기면 registry의 `imageUrl`만 제거하는 forward fix로 원문 링크 상태로 되돌린다. 삭제할 R2 객체는 없다.
+
+## NAVER Blog visual probe 표본 승인 경계
+
+상태: GO — 이 확장을 포함한 Pull Request가 병합되면 아래 표본 실행만 추가 승인된다.
+
+Kakao와 NAVER Local Search만으로는 남은 장소의 정확한 시각 출처를 더 회수할 수 없었다. NAVER API HUB의 공식 Blog Search는 원문 블로그 링크와 제목·요약을 제공하므로, exact 상호와 exact 도로명 주소가 함께 확인되는 방문 후기만 bounded evidence로 수집한다.
+
+1. 대상은 현재 visual 미커버 장소 중 license-backed exact 검증이 있는 deterministic 표본 최대 50곳이다.
+2. 각 장소당 NAVER API HUB Blog Search 최대 1회, 재시도 없음, timeout 4초, 결과 5개, 직렬 batch만 허용한다. 예상 최대 50회이며 기존 NAVER 계량과 같은 atomic reservation·dispatch·settlement ledger를 사용한다.
+3. query는 상호명과 도로명 주소 앞부분만 사용한다. 회원 위치·계정·개인정보는 전송하지 않는다. bloggername, bloggerlink, 원시 payload는 저장하거나 반환하지 않는다.
+4. 자동 `MATCHED`는 canonical `blog.naver.com`/`m.blog.naver.com` 게시물 하나이면서 normalized exact 상호와 normalized 도로명+번호가 제목·요약에 함께 있는 경우로 제한한다. 도로명만 있거나 상호 일부만 있으면 `LIKELY` 검토 증거로만 남긴다. 짧은 상호는 자동 매칭하지 않는다.
+5. 이 probe는 장소 상태, 사진 파일, R2 객체, registry를 변경하지 않는다. 결과 artifact를 검토한 뒤 원문과 실제 사진 표시를 별도 확인한 항목만 후속 registry Pull Request에 반영한다. `search.naver.com` 자동 수집은 하지 않는다.
+6. 전체 확장은 이 문서만으로 승인되지 않는다. 표본의 exact match율, false-positive 위험, 실제 사진 존재율을 후속 PR에 기록하고 결정한다.
