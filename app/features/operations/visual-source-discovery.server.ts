@@ -316,7 +316,7 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
       if (provider === "KAKAO") {
         if (!input.kakaoSearch || row.licenseLatitude == null || row.licenseLongitude == null) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
         const kakaoResults = await input.kakaoSearch({
-          query: `${row.businessName} ${licenseAddress}`,
+          query: row.businessName,
           longitude: row.licenseLongitude,
           latitude: row.licenseLatitude,
           radius: 300,
