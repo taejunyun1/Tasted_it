@@ -1,0 +1,131 @@
+import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
+import { describe, expect, it, vi } from "vitest";
+
+import { createDb } from "../../app/db/client.server";
+import { adminAuditLogs, businessLicenses, naverLocalCategoryVerifications, placeSourceLinks, places } from "../../app/db/schema";
+import { handleVisualSourceDiscoveryRequest, runVisualSourceDiscovery, VISUAL_SOURCE_DISCOVERY_PATH } from "../../app/features/operations/visual-source-discovery.server";
+
+const now = "2026-12-07T12:00:00.000Z";
+
+async function fixture(input?: { verification?: boolean }) {
+  const db = createDb(env.DB);
+  const id = `visual-place-${crypto.randomUUID()}`;
+  const licenseId = `visual-license-${crypto.randomUUID()}`;
+  await db.insert(places).values({
+    id,
+    slug: id,
+    name: "빵빵식육식당",
+    status: "PUBLISHED",
+    address: "광주광역시 북구 청계로 48",
+    neighborhood: "용봉동",
+    latitude: 35.2,
+    longitude: 126.9,
+    searchText: "빵빵식육식당",
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.insert(businessLicenses).values({
+    id: licenseId,
+    sourceType: "GENERAL_RESTAURANT",
+    sourceManagementNo: licenseId,
+    businessName: "빵빵식육식당",
+    businessSubtype: "한식",
+    normalizedStatus: "OPEN",
+    roadAddress: "광주광역시 북구 청계로 48",
+    latitude: 35.2,
+    longitude: 126.9,
+    regionCode: "GWANGJU",
+    rawPayload: "{}",
+    reviewStatus: "APPROVED",
+    firstSeenAt: now,
+    lastSeenAt: now,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.insert(placeSourceLinks).values({ id: crypto.randomUUID(), placeId: id, businessLicenseId: licenseId, isPrimary: true, createdAt: now });
+  if (input?.verification !== false) {
+    await db.insert(naverLocalCategoryVerifications).values({
+      businessLicenseId: licenseId,
+      status: "VERIFIED",
+      matchScore: 60,
+      specificityScore: 20,
+      confidenceScore: 80,
+      evidenceCodesJson: JSON.stringify(["NAVER_EXACT_NAME", "NAVER_EXACT_ADDRESS", "NAVER_SPECIFIC_CATEGORY"]),
+      ruleVersion: "naver-category-v3-local-dining",
+      inputFingerprint: "fixture",
+      queriedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+  return { db, id, licenseId };
+}
+
+const providerRow = {
+  name: "빵빵 식육식당",
+  category: "음식점>한식>육류,고기요리",
+  address: "광주광역시 북구 청계로 48",
+  latitude: 35.2,
+  longitude: 126.9,
+  link: "https://m.place.naver.com/restaurant/123456789/home",
+};
+
+describe("visual source discovery", () => {
+  it("discovers a NAVER photo source only for a previously verified exact license-place subject", async () => {
+    const target = await fixture();
+    const adapter = { search: vi.fn(async () => [providerRow]) };
+
+    const result = await runVisualSourceDiscovery(target.db, { placeIds: [target.id], now, adapter });
+
+    expect(result).toMatchObject({ requested: 1, scanned: 1, matched: 1, noPlaceLink: 0, ineligible: 0, providerErrors: 0 });
+    expect(adapter.search).toHaveBeenCalledWith(
+      { businessName: "빵빵식육식당", address: "광주광역시 북구 청계로 48", regionCode: "GWANGJU" },
+      { source: "VISUAL_SOURCE_DISCOVERY", runId: result.runId },
+    );
+    expect(result.results[0]).toMatchObject({
+      placeId: target.id,
+      businessLicenseId: target.licenseId,
+      status: "MATCHED",
+      naverPlaceId: "123456789",
+      photoUrl: "https://map.naver.com/p/entry/place/123456789?placePath=%2Fphoto",
+      evidenceCodes: ["NAVER_EXACT_NAME", "NAVER_EXACT_ADDRESS"],
+    });
+    await expect(target.db.query.adminAuditLogs.findFirst({ where: eq(adminAuditLogs.action, "VISUAL_SOURCE_DISCOVERY") }))
+      .resolves.toMatchObject({ targetType: "OPERATIONS" });
+  });
+
+  it("does not call the provider when prior exact verification evidence is missing", async () => {
+    const target = await fixture({ verification: false });
+    const adapter = { search: vi.fn(async () => [providerRow]) };
+
+    const result = await runVisualSourceDiscovery(target.db, { placeIds: [target.id], now, adapter });
+
+    expect(result).toMatchObject({ scanned: 1, matched: 0, ineligible: 1 });
+    expect(result.results[0]).toMatchObject({ status: "INELIGIBLE", reasonCode: "PRIOR_VERIFICATION_MISSING" });
+    expect(adapter.search).not.toHaveBeenCalled();
+  });
+
+  it("keeps an exact verified match unusable when the provider link is not a NAVER place entry", async () => {
+    const target = await fixture();
+    const adapter = { search: vi.fn(async () => [{ ...providerRow, link: "https://example.com/restaurant" }]) };
+
+    const result = await runVisualSourceDiscovery(target.db, { placeIds: [target.id], now, adapter });
+
+    expect(result.results[0]).toMatchObject({ status: "NO_PLACE_LINK", naverPlaceId: null, photoUrl: null });
+    expect(result.noPlaceLink).toBe(1);
+  });
+
+  it("hides the endpoint without a token and validates bounded authorized payloads", async () => {
+    const testEnv = { ...env, INTERNAL_OPS_TOKEN: "internal-token", NAVER_LOCAL_SEARCH_ENABLED: "false", NAVER_API_HUB_KEY_ID: "", NAVER_API_HUB_KEY: "" };
+    const make = (body: unknown, token?: string) => new Request(`https://example.test${VISUAL_SOURCE_DISCOVERY_PATH}`, {
+      method: "POST",
+      headers: token ? { "x-internal-ops-token": token } : {},
+      body: JSON.stringify(body),
+    });
+
+    expect((await handleVisualSourceDiscoveryRequest(make({ placeIds: ["x"] }), testEnv))?.status).toBe(404);
+    expect((await handleVisualSourceDiscoveryRequest(make({ placeIds: [] }, "internal-token"), testEnv))?.status).toBe(400);
+    expect((await handleVisualSourceDiscoveryRequest(make({ placeIds: ["x"] }, "internal-token"), testEnv))?.status).toBe(503);
+  });
+});

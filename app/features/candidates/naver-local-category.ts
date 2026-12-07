@@ -55,8 +55,10 @@ type MatchInput = {
 
 export type NaverLocalPlaceMatchInput = Omit<MatchInput, "terminalSlugs">;
 
+export type NaverLocalPlaceMatchStatus = Exclude<NaverVerificationStatus, "FAILED" | "SKIPPED">;
+
 export type NaverLocalPlaceMatch = {
-  status: NaverVerificationStatus;
+  status: NaverLocalPlaceMatchStatus;
   result: NaverLocalSearchResult | null;
   matchedName: "EXACT" | "BRANCH" | null;
   sameAddress: boolean;
