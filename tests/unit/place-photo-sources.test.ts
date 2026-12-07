@@ -183,6 +183,20 @@ describe("place photo source links", () => {
     expect(html).not.toContain("<iframe");
   });
 
+  it.each([
+    ["place-intake-3e16279a2fdcddb88a1a1e4d", "오얏리 돌솥밥", "전남광주 북구 밤실로 178 (두암동)",
+      "https://polle.com/place/43LWra/%EC%98%A4%EC%96%8F%EB%A6%AC%20%EB%8F%8C%EC%86%A5%EB%B0%A5", "뽈레 · 방문자 사진"],
+    ["place-intake-3f2b8b3eb070e409594c4921", "부산집", "전북 남원시 요천로 1411 (천거동)",
+      "https://www.siksinhot.com/P/272694", "식신 · 방문자 사진"],
+    ["place-intake-e73a0c0b78b8858f71f99975", "육모정", "전북 남원시 숲정이1길 4 (죽항동)",
+      "https://www.diningcode.com/profile.php?rid=ldEKCMmOJbtU", "다이닝코드 · 방문자 사진"],
+  ])("keeps reviewed fallback photo coverage for the remaining intake places: %s", (id, name, address, url, publisher) => {
+    const source = reviewedPlacePhotoOriginal({ id, name, address }, { youtube: "true", threads: "true" });
+    expect(source).toEqual({ url, publisher });
+    expect(reviewedPlacePhotoOriginal({ id, name, address: `${address} 2층` }, { youtube: "true", threads: "true" })).toBeNull();
+    expectExactPhotoSource(renderToStaticMarkup(createElement(PlacePhotoOriginalLink, { source: source! })), url);
+  });
+
   it("keeps the Namwon archive available while the venue video is disabled", () => {
     const place = { id: "place-intake-e724797f168726b01426c9cc", name: "그랑깨", address: "전북 남원시 광한서로 52 (금동)" };
     const source = reviewedPlacePhotoOriginal(place, { youtube: "false" });
