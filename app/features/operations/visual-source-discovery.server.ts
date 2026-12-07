@@ -207,7 +207,7 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
         businessName: row.businessName,
         address: licenseAddress,
         regionCode: row.regionCode,
-      }, { source: "VISUAL_SOURCE_DISCOVERY", runId });
+      }, { source: "VISUAL_SOURCE_DISCOVERY" });
       const matched = matchNaverLocalPlace({
         businessName: row.businessName,
         address: licenseAddress,
