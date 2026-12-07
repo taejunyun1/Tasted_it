@@ -59,6 +59,16 @@ describe("searchKakaoPlaces", () => {
     }]);
   });
 
+  it("keeps place URLs out of liveness searches unless visual provenance explicitly requests them", async () => {
+    const normalFetch = vi.fn(async () => kakaoResponse());
+    const normal = await searchKakaoPlaces({ ...input, fetchImpl: normalFetch });
+    expect(normal.documents[0]).not.toHaveProperty("placeUrl");
+
+    const visualFetch = vi.fn(async () => kakaoResponse());
+    const visual = await searchKakaoPlaces({ ...input, includePlaceUrl: true, fetchImpl: visualFetch });
+    expect(visual.documents[0]).toMatchObject({ placeUrl: "https://place.map.kakao.com/123" });
+  });
+
   it("caps a supplied radius at 1000 and accepts empty documents", async () => {
     const fetchImpl = vi.fn(async () => kakaoResponse([]));
 

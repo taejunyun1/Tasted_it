@@ -14,6 +14,7 @@ const candidateSchema = z.object({
   longitude: z.number().finite(),
   latitude: z.number().finite(),
   phone: z.string().nullable(),
+  placeUrl: z.string().optional(),
 }).strict();
 
 const responseSchema = z.object({
@@ -44,6 +45,7 @@ export async function searchKakaoPlaces(input: {
   longitude: number;
   latitude: number;
   radius?: number;
+  includePlaceUrl?: boolean;
   fetchImpl?: typeof fetch;
 }): Promise<KakaoPlaceSearchResult> {
   if (!validInput(input)) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
@@ -81,7 +83,7 @@ export async function searchKakaoPlaces(input: {
       throw new KakaoLocalError("KAKAO_RESPONSE_INVALID");
     }
 
-    const parsed = responseSchema.safeParse(projectResponse(body));
+    const parsed = responseSchema.safeParse(projectResponse(body, input.includePlaceUrl === true));
     if (!parsed.success) throw new KakaoLocalError("KAKAO_RESPONSE_INVALID");
     return parsed.data;
   } finally {
@@ -108,7 +110,7 @@ function httpError(status: number) {
   return new KakaoLocalError("KAKAO_REQUEST_FAILED");
 }
 
-function projectResponse(body: unknown) {
+function projectResponse(body: unknown, includePlaceUrl = false) {
   if (!body || typeof body !== "object" || !("documents" in body) || !Array.isArray(body.documents)) return body;
   return {
     documents: body.documents.map((document) => {
@@ -123,6 +125,7 @@ function projectResponse(body: unknown) {
         longitude: numberValue(value.x),
         latitude: numberValue(value.y),
         phone: typeof value.phone === "string" && value.phone.trim() ? value.phone : null,
+        ...(includePlaceUrl && typeof value.place_url === "string" ? { placeUrl: value.place_url } : {}),
       };
     }),
   };
