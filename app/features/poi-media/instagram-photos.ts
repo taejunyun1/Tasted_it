@@ -6542,6 +6542,12 @@ const CURATED_POSTS: readonly CuratedInstagramPost[] = [
     address: "전남광주통합특별시 동구 동명로67번길 31, 1층 (산수동)",
     shortcode: "DLB4SiJyt1F",
   },
+  {
+    id: "place-intake-8d16336ec3017295f4a68688",
+    name: "올더스캣",
+    address: "전남광주 서구 군분로179번길 11-1 (화정동)",
+    shortcode: "Dbcu0dZEsU1",
+  },
 ];
 
 export type PublicInstagramPhoto = { postUrl: string; embedUrl: string };

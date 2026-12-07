@@ -345,6 +345,19 @@ const REVIEWED_SOURCES: readonly ReviewedSource[] = [
     publisher: "네이버 플레이스 · 사진",
     url: "https://map.naver.com/p/entry/place/2029828674?placePath=%2Fphoto",
   },
+  {
+    id: "place-intake-88acd3da07011897bcc989e6",
+    name: "새집추어탕",
+    address: "전북 남원시 요천로 1397 (천거동)",
+    publisher: "YouTube · 김광오TV",
+    url: "https://www.youtube.com/watch?v=pVVcI4bkKjE",
+    mediaKind: "video",
+    embed: { provider: "youtube", url: "https://www.youtube-nocookie.com/embed/pVVcI4bkKjE" },
+    fallback: {
+      publisher: "전북특별자치도 음식문화플라자",
+      url: "https://jbfood.go.kr/ai/restaurant/30.html",
+    },
+  },
 ];
 
 export const THREADS_PHOTO_FRAME_SOURCES = REVIEWED_SOURCES.flatMap(({ embed }) =>
