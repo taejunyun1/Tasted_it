@@ -1,0 +1,45 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { reviewedPlaceVerifiedSources } from "../../app/features/poi-media/photo-original-sources";
+
+const section = readFileSync("app/components/places/PlaceSourcesSection.tsx", "utf8");
+const route = readFileSync("app/routes/place-detail.tsx", "utf8");
+
+describe("place sources tab", () => {
+  it("exposes every reviewed source including fallbacks", () => {
+    const sources = reviewedPlaceVerifiedSources({
+      id: "place-intake-684ed24c5417c7ec77450dac",
+      name: "복순이네",
+      address: "전남광주 동구 양림로 120 (학동)",
+    });
+    expect(sources.length).toBe(2);
+    expect(sources[0].publisher).toContain("YouTube");
+    expect(sources[0].mediaKind).toBe("video");
+    expect(sources[1].publisher).toContain("오매광주");
+    expect(sources[1].url).toContain("tour.gwangju.go.kr");
+  });
+
+  it("returns a single source for blog-only entries and nothing for unknown places", () => {
+    const blog = reviewedPlaceVerifiedSources({
+      id: "5859fb42-3c0b-4df4-8b07-e8ca35bcbeb3",
+      name: "신안홍어탕집",
+      address: "전남광주통합특별시 목포시 청호로219번길 51, B동 105,205호 (죽교동, 신안실크밸리7차아파트)",
+    });
+    expect(blog.length).toBe(1);
+    expect(blog[0].imageUrl).toContain("blogthumb.pstatic.net");
+    expect(reviewedPlaceVerifiedSources({ id: "x", name: "없음", address: "없음" })).toEqual([]);
+  });
+
+  it("renders thumbnails with no-referrer attribution hygiene and source links", () => {
+    expect(section).toContain('referrerPolicy="no-referrer"');
+    expect(section).toContain('rel="noopener"');
+    expect(section).toContain("출처 모음");
+    expect(section).toContain('loading="lazy"');
+  });
+
+  it("wires verified sources through the detail loader with the eligibility gate", () => {
+    expect(route).toContain("verifiedSources: reviewedPlaceVerifiedSources(place)");
+    expect(route).toContain("<PlaceSourcesSection");
+    expect(route).toContain("instagramMediaKind");
+  });
+});

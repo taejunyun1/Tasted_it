@@ -1518,3 +1518,20 @@ export function reviewedPlacePhotoOriginal(place: PlaceIdentity, flags: PlaceVis
   const { id, name, address, embed, fallback, ...original } = source;
   return embed && flags[embed.provider] === "true" ? { ...original, embed } : fallback ?? original;
 }
+
+export type PlaceVerifiedSource = {
+  publisher: string;
+  url: string;
+  mediaKind?: "video";
+  imageUrl?: string;
+  disclosure?: string;
+};
+
+export function reviewedPlaceVerifiedSources(place: PlaceIdentity): PlaceVerifiedSource[] {
+  const source = REVIEWED_SOURCES.find(({ id, name, address }) => id === place.id && name === place.name && address === place.address);
+  if (!source) return [];
+  const { id, name, address, embed, fallback, ...original } = source;
+  const sources: PlaceVerifiedSource[] = [{ ...original, mediaKind: original.mediaKind ?? (embed ? "video" : undefined) }];
+  if (fallback) sources.push({ ...fallback });
+  return sources;
+}

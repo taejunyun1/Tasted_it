@@ -14,13 +14,14 @@ import { PlaceInformation } from "../components/places/PlaceInformation";
 import { PlacePoiPhoto } from "../components/places/PlacePoiPhoto";
 import { PlaceInstagramPhoto } from "../components/places/PlaceInstagramPhoto";
 import { PlacePhotoOriginalLink } from "../components/places/PlacePhotoOriginalLink";
+import { PlaceSourcesSection } from "../components/places/PlaceSourcesSection";
 import { PlaceCorrectionLink, PlacePublicReviewers, PlaceRatingBadges, PlaceReviewPhotos } from "../components/places/PlacePublicEvidence";
 import { getPlaceFlavorPrint } from "../features/ratings/flavor-print.server";
 import { listActiveGoldenPicks } from "../features/ratings/golden-pick.server";
 import { getHiddenGemStatus } from "../features/ratings/rating-badges.server";
 import { eligiblePoiMediaPlace, getPublicPoiPhoto } from "../features/poi-media/poi-media.server";
 import { curatedInstagramPhoto } from "../features/poi-media/instagram-photos";
-import { reviewedPlacePhotoOriginal } from "../features/poi-media/photo-original-sources";
+import { reviewedPlacePhotoOriginal, reviewedPlaceVerifiedSources } from "../features/poi-media/photo-original-sources";
 import type { PlaceDetail as PublicPlaceDetail } from "../features/places/place.types";
 import { castVote, getCurrentVoteState, withdrawVote } from "../features/ratings/vote.server";
 import { getOptionalUser, requireUser } from "../features/auth/session.server";
@@ -111,7 +112,7 @@ async function getPublicPlacePhotoSources(db: AppDb, place: PublicPlaceDetail) {
         eq(places.address, place.address),
         eligiblePoiMediaPlace(db, eq(places.id, place.id)),
       )).limit(1);
-    return eligible ? { instagramPhoto, photoOriginal } : null;
+    return eligible ? { instagramPhoto, photoOriginal, verifiedSources: reviewedPlaceVerifiedSources(place) } : null;
   } catch {
     return null;
   }
@@ -165,6 +166,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   return { place, publicOrigin, rating, flavorPrint, hiddenGem, reviewPhotos, publicReviewers,
     poiPhoto, instagramPhoto: photoSources?.instagramPhoto ?? null,
     photoOriginal: poiPhoto ? null : photoSources?.photoOriginal ?? null,
+    verifiedSources: poiPhoto ? [] : photoSources?.verifiedSources ?? [], instagramPostUrl: photoSources?.instagramPhoto?.postUrl ?? null, instagramMediaKind: photoSources?.instagramPhoto?.mediaKind ?? null,
     hasGoldenPick: goldenPicks.some((pick) => pick.placeId === place.id), user, vote: voteState?.value ?? null, voteEventId: voteState?.eventId ?? null, saved, returnTo };
 }
 
@@ -292,6 +294,7 @@ export default function PlaceDetail({ loaderData }: Route.ComponentProps) {
           {flavorPrint.status === "VISIBLE" ? <section className="flavor-print"><h2>Flavor Print</h2>{flavorPrint.dimensions.map((dimension) => <div key={dimension.key}><span>{dimension.key}</span><FlavorMeter dimension={dimension.key} value={dimension.median} /><strong>{dimension.median}/5</strong></div>)}</section> : <section className="flavor-print"><h2>Flavor Print</h2><p>리뷰어 평가 수집 중 · {flavorPrint.ratingCount}/3</p></section>}
           <PlaceInformation place={place} />
           {photoOriginal && !photoOriginal.embed && <PlacePhotoOriginalLink source={photoOriginal} />}
+          <PlaceSourcesSection sources={loaderData.verifiedSources} instagramPostUrl={loaderData.instagramPostUrl} instagramMediaKind={loaderData.instagramMediaKind} primaryUrl={photoOriginal?.url ?? null} />
           <fieldset className="contents"><legend className="sr-only">장소 평가와 저장</legend><VoteControl key={place.id} placeId={place.id} vote={loaderData.vote} voteEventId={loaderData.voteEventId} saved={loaderData.saved} signedIn={Boolean(loaderData.user)} returnTo={loaderData.returnTo} /></fieldset>
           <PlaceCorrectionLink placeId={place.id} />
           <div className="directions"><a href={`https://map.naver.com/p/search/${query}`} target="_blank" rel="noreferrer">네이버 지도에서 길찾기</a></div>
