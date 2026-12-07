@@ -30,6 +30,18 @@ describe("place sources tab", () => {
     expect(reviewedPlaceVerifiedSources({ id: "x", name: "없음", address: "없음" })).toEqual([]);
   });
 
+  it("includes additional reviewed sources beyond the primary and dedupes urls", () => {
+    const sources = reviewedPlaceVerifiedSources({
+      id: "079c7d81-2995-4784-afd1-1d442570f977",
+      name: "만나공원",
+      address: "전남광주통합특별시 무안군 삼향읍 후광대로 292, 남악 도휘에드가 2차 오피스텔 203호",
+    });
+    expect(sources.length).toBe(3);
+    expect(new Set(sources.map((source) => source.url)).size).toBe(3);
+    expect(sources.filter((source) => source.publisher.includes("네이버 블로그")).length).toBe(3);
+    expect(sources.every((source) => source.imageUrl)).toBe(true);
+  });
+
   it("renders thumbnails with no-referrer attribution hygiene and source links", () => {
     expect(section).toContain('referrerPolicy="no-referrer"');
     expect(section).toContain('rel="noopener"');
