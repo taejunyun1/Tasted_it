@@ -150,6 +150,19 @@ describe("visual source discovery", () => {
     });
   });
 
+  it("uses one bounded wide keyword call with radius 1000 and size 15 when selected", async () => {
+    const target = await fixture();
+    const kakaoSearch = vi.fn(async () => ({ documents: [] }));
+
+    const result = await runVisualSourceDiscovery(target.db, {
+      placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "keyword-wide", kakaoSearch,
+    });
+
+    expect(kakaoSearch).toHaveBeenCalledOnce();
+    expect(kakaoSearch).toHaveBeenCalledWith(expect.objectContaining({ radius: 1_000, size: 15, includePlaceUrl: true }));
+    expect(result).toMatchObject({ scanned: 1, noMatch: 1, kakaoCalls: 1 });
+  });
+
   it("uses bounded Kakao category recovery for an exact verified candidate", async () => {
     const target = await fixture();
     const food = {

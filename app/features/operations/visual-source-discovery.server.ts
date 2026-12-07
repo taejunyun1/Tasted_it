@@ -18,7 +18,7 @@ export const KAKAO_VISUAL_SOURCE_MONTHLY_LIMIT = 3_000;
 const payloadSchema = z.object({
   placeIds: z.array(z.string().trim().min(1).max(128)).min(1).max(VISUAL_SOURCE_DISCOVERY_MAX_PLACES),
   provider: z.enum(["NAVER", "KAKAO"]).default("NAVER"),
-  strategy: z.enum(["keyword", "category"]).default("keyword"),
+  strategy: z.enum(["keyword", "category", "keyword-wide"]).default("keyword"),
 }).strict();
 
 type VisualSourceDiscoveryEnv = Pick<Env,
@@ -159,6 +159,7 @@ type KakaoVisualSearch = (input: {
   longitude: number;
   latitude: number;
   radius?: number;
+  size?: number;
   includePlaceUrl?: boolean;
   categoryGroupCode?: "FD6" | "CE7";
   fetchImpl?: typeof fetch;
@@ -276,7 +277,7 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
   now: string;
   adapter: NaverLocalSearchAdapter;
   provider?: "NAVER" | "KAKAO";
-  kakaoStrategy?: "keyword" | "category";
+  kakaoStrategy?: "keyword" | "category" | "keyword-wide";
   kakaoSearch?: KakaoVisualSearch;
 }) {
   const provider = input.provider ?? "NAVER";
@@ -380,11 +381,13 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
           }
           documents = [...byId.values()];
         } else {
+          const wideKeyword = input.kakaoStrategy === "keyword-wide";
           documents = (await input.kakaoSearch({
             query: row.businessName,
             longitude: row.licenseLongitude,
             latitude: row.licenseLatitude,
-            radius: 300,
+            radius: wideKeyword ? 1_000 : 300,
+            size: wideKeyword ? 15 : undefined,
             includePlaceUrl: true,
           })).documents;
         }
