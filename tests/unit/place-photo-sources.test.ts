@@ -97,6 +97,16 @@ describe("place photo source links", () => {
     expect(reviewedPlacePhotoOriginal({ ...place, address: `${address} 2층` }, { threads: "true" })).toBeNull();
   });
 
+  it("links the exact reviewed Kakao place page without an embed", () => {
+    const place = { id: "03b8e2cd-9bfd-4f93-aa50-d2f4e5651b6a", name: "청죽골", address: "전남광주통합특별시 서구 천변좌로 56, 301동 1층 A101~A103호 (광천동, 힐스테이트 광천)" };
+    const url = "https://place.map.kakao.com/1539436273";
+    const source = reviewedPlacePhotoOriginal(place, { youtube: "true", threads: "true" });
+    expect(source).toEqual({ url, publisher: "카카오맵 · 장소 사진" });
+    expect(reviewedPlacePhotoOriginal({ ...place, name: "다른 업소" })).toBeNull();
+    expect(reviewedPlacePhotoOriginal({ ...place, address: `${place.address} 2층` })).toBeNull();
+    expectExactPhotoSource(renderToStaticMarkup(createElement(PlacePhotoOriginalLink, { source: source! })), url);
+  });
+
   it("keeps the county video source available with its player independently gated", () => {
     const place = { id: "place-intake-f7a0d770e886c35979f8fd2a", name: "서성식당", address: "전남광주 해남군 중앙1로 282 (구교리)" };
     const original = reviewedPlacePhotoOriginal(place, { threads: "true" });
