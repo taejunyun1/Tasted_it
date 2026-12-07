@@ -4,7 +4,7 @@ import { CURATED_INSTAGRAM_POST_COUNT, curatedInstagramPhoto, INSTAGRAM_PHOTO_FR
 describe("curated Instagram photo registry", () => {
   it("keeps the reviewed registry unique and embeddable", () => {
     const sources = INSTAGRAM_PHOTO_FRAME_SOURCES.trim().split(/\s+/u);
-    expect(CURATED_INSTAGRAM_POST_COUNT).toBe(1090);
+    expect(CURATED_INSTAGRAM_POST_COUNT).toBe(1134);
     expect(sources).toEqual(["https://www.instagram.com/p/", "https://www.instagram.com/reel/"]);
   });
 
@@ -47,6 +47,24 @@ describe("curated Instagram photo registry", () => {
     }, "true")).toEqual({
       postUrl: "https://www.instagram.com/p/DLB4SiJyt1F/",
       embedUrl: "https://www.instagram.com/p/DLB4SiJyt1F/embed/",
+    });
+  });
+  it("includes reviewed final activation CREATE and LINK identities", () => {
+    expect(curatedInstagramPhoto({
+      id: "place-intake-68ad81061e7b74fbc4034f86",
+      name: "쿠키즈",
+      address: "전남광주통합특별시 동구 장동로 42, 1층 (동명동)",
+    }, "true")).toEqual({
+      postUrl: "https://www.instagram.com/p/DPX5je1kkjg/",
+      embedUrl: "https://www.instagram.com/p/DPX5je1kkjg/embed/",
+    });
+    expect(curatedInstagramPhoto({
+      id: "d12d52fa-a2fb-4849-8e0c-bae5fc975db1",
+      name: "스시바다운암점",
+      address: "전남광주통합특별시 북구 북문대로 183, 1층 (운암동)",
+    }, "true")).toEqual({
+      postUrl: "https://www.instagram.com/p/DSW51ffkZ48/",
+      embedUrl: "https://www.instagram.com/p/DSW51ffkZ48/embed/",
     });
   });
   it("includes a reviewed CREATE intake place identity", () => {
