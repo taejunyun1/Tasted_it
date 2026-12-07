@@ -268,6 +268,29 @@ describe("visual source discovery", () => {
     expect(result).toMatchObject({ matched: 0, kakaoCalls: 0, kakaoBlogCalls: 1 });
   });
 
+  it("uses a bounded Kakao vclip result and canonicalizes YouTube watch links", async () => {
+    const target = await fixture();
+    const kakaoVclipSearch = vi.fn(async () => ({ documents: [{
+      title: "빵빵식육식당 청계로 48 리뷰 영상",
+      contents: "",
+      url: "https://www.youtube.com/watch?v=abc123XYZ89&t=42",
+      thumbnail: "",
+      datetime: "2026-12-02T10:00:00.000+09:00",
+    }] }));
+
+    const result = await runVisualSourceDiscovery(target.db, {
+      placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "kakao-vclip", kakaoVclipSearch,
+    });
+
+    expect(kakaoVclipSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 광주광역시 북구 청계로 48" });
+    expect(result.results[0]).toMatchObject({
+      status: "MATCHED",
+      naverCategory: "KAKAO_VCLIP",
+      photoUrl: "https://www.youtube.com/watch?v=abc123XYZ89",
+      evidenceCodes: ["KAKAO_VCLIP_EXACT_NAME", "KAKAO_VCLIP_EXACT_ADDRESS"],
+    });
+  });
+
   it("uses an exact-name exact-address NAVER blog post as reviewable visual provenance", async () => {
     const target = await fixture();
     const naverBlogSearch = vi.fn(async () => [{

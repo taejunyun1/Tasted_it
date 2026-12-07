@@ -4,6 +4,7 @@ const KAKAO_KEYWORD_SEARCH_URL = "https://dapi.kakao.com/v2/local/search/keyword
 const KAKAO_CATEGORY_SEARCH_URL = "https://dapi.kakao.com/v2/local/search/category.json";
 const KAKAO_BLOG_SEARCH_URL = "https://dapi.kakao.com/v2/search/blog";
 const KAKAO_CAFE_SEARCH_URL = "https://dapi.kakao.com/v2/search/cafe";
+const KAKAO_VCLIP_SEARCH_URL = "https://dapi.kakao.com/v2/search/vclip";
 const KAKAO_SEARCH_TIMEOUT_MS = 3_000;
 const KAKAO_SEARCH_SIZE = 5;
 const KAKAO_SEARCH_MAX_SIZE = 15;
@@ -172,6 +173,14 @@ export async function searchKakaoCafePosts(input: {
   return searchKakaoDocuments(KAKAO_CAFE_SEARCH_URL, input);
 }
 
+export async function searchKakaoVclipPosts(input: {
+  apiKey: string;
+  query: string;
+  fetchImpl?: typeof fetch;
+}): Promise<KakaoBlogSearchResult> {
+  return searchKakaoDocuments(KAKAO_VCLIP_SEARCH_URL, input);
+}
+
 async function searchKakaoDocuments(endpoint: string, input: {
   apiKey: string;
   query: string;
@@ -274,7 +283,7 @@ function projectBlogResponse(body: unknown) {
       const value = document as Record<string, unknown>;
       return {
         title: value.title,
-        contents: value.contents,
+        contents: typeof value.contents === "string" ? value.contents : "",
         url: value.url,
         thumbnail: typeof value.thumbnail === "string" ? value.thumbnail : "",
         datetime: value.datetime,
