@@ -21,9 +21,9 @@ describe("place sources tab", () => {
 
   it("returns a single source for blog-only entries and nothing for unknown places", () => {
     const blog = reviewedPlaceVerifiedSources({
-      id: "5859fb42-3c0b-4df4-8b07-e8ca35bcbeb3",
-      name: "신안홍어탕집",
-      address: "전남광주통합특별시 목포시 청호로219번길 51, B동 105,205호 (죽교동, 신안실크밸리7차아파트)",
+      id: "c61d758f-d671-480a-ae72-ee78c34c47ab",
+      name: "박씨네백반",
+      address: "전남광주통합특별시 목포시 삼각로 33, 1층 (상동)",
     });
     expect(blog.length).toBe(1);
     expect(blog[0].imageUrl).toContain("blogthumb.pstatic.net");
