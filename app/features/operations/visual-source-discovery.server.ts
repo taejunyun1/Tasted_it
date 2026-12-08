@@ -340,16 +340,21 @@ function visualBlogAddressTokens(address: string) {
   return tokens.length > 1 && /(?:특별자치시|특별자치도|특별시|광역시|도)$/u.test(tokens[0]!) ? tokens.slice(1) : tokens;
 }
 
+// City/district/neighborhood tokens only — road and number tokens belong to the road evidence part,
+// and including them in the region portion duplicates terms in the AND-query.
+function visualBlogRegionTokens(address: string) {
+  return visualBlogAddressTokens(address).filter((token) => !/(?:로|길)$/u.test(token) && !/^\d/u.test(token)).slice(0, 2);
+}
+
 function visualBlogQuery(businessName: string, address: string) {
-  const tokens = visualBlogAddressTokens(address);
   const road = address.match(/([가-힣A-Za-z0-9]+(?:로|길)\s*\d+(?:-\d+)?)/u)?.[1]?.replace(/\s+/g, " ");
-  const region = tokens.slice(0, 2).join(" ");
-  return `${businessName.trim()} ${region} ${road ?? tokens.slice(2, 4).join(" ")}`.replace(/\s+/g, " ").trim();
+  const region = visualBlogRegionTokens(address).join(" ");
+  const fallback = visualBlogAddressTokens(address).slice(1, 3).join(" ");
+  return `${businessName.trim()} ${region} ${road ?? fallback}`.replace(/\s+/g, " ").trim();
 }
 
 function visualBlogRelaxedQuery(businessName: string, address: string) {
-  const tokens = visualBlogAddressTokens(address);
-  return `${businessName.trim()} ${tokens.slice(0, 2).join(" ")}`.replace(/\s+/g, " ").trim();
+  return `${businessName.trim()} ${visualBlogRegionTokens(address).join(" ")}`.replace(/\s+/g, " ").trim();
 }
 
 function httpsKakaoThumbnailUrl(value: string | null) {

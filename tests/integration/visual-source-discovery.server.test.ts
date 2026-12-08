@@ -203,7 +203,7 @@ describe("visual source discovery", () => {
       placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "kakao-blog", kakaoBlogSearch,
     });
 
-    expect(kakaoBlogSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 광주광역시 북구 청계로 48" });
+    expect(kakaoBlogSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 북구 청계로 48" });
     expect(result).toMatchObject({ matched: 1, kakaoCalls: 0, kakaoBlogCalls: 1 });
     expect(result.results[0]).toMatchObject({
       status: "MATCHED",
@@ -226,7 +226,7 @@ describe("visual source discovery", () => {
       placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "kakao-blog-relaxed", kakaoBlogSearch,
     });
 
-    expect(kakaoBlogSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 광주광역시 북구" });
+    expect(kakaoBlogSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 북구" });
     expect(result).toMatchObject({ matched: 0, kakaoCalls: 0, kakaoBlogCalls: 1 });
   });
 
@@ -245,7 +245,7 @@ describe("visual source discovery", () => {
       placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "kakao-cafe", kakaoBlogSearch, kakaoCafeSearch,
     });
 
-    expect(kakaoCafeSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 광주광역시 북구 청계로 48" });
+    expect(kakaoCafeSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 북구 청계로 48" });
     expect(kakaoBlogSearch).not.toHaveBeenCalled();
     expect(result).toMatchObject({ matched: 1, kakaoCalls: 0, kakaoBlogCalls: 1 });
     expect(result.results[0]).toMatchObject({
@@ -264,7 +264,7 @@ describe("visual source discovery", () => {
       placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "kakao-cafe-relaxed", kakaoCafeSearch,
     });
 
-    expect(kakaoCafeSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 광주광역시 북구" });
+    expect(kakaoCafeSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 북구" });
     expect(result).toMatchObject({ matched: 0, kakaoCalls: 0, kakaoBlogCalls: 1 });
   });
 
@@ -292,7 +292,7 @@ describe("visual source discovery", () => {
       placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "kakao-image", kakaoImageSearch,
     });
 
-    expect(kakaoImageSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 광주광역시 북구 청계로 48" });
+    expect(kakaoImageSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 북구 청계로 48" });
     const row = result.results[0];
     expect(row.status).toBe("NO_MATCH");
     expect(row.imageCandidates).toHaveLength(1);
@@ -315,7 +315,7 @@ describe("visual source discovery", () => {
       placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "kakao-vclip", kakaoVclipSearch,
     });
 
-    expect(kakaoVclipSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 광주광역시 북구 청계로 48" });
+    expect(kakaoVclipSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 북구 청계로 48" });
     expect(result.results[0]).toMatchObject({
       status: "MATCHED",
       naverCategory: "KAKAO_VCLIP",
