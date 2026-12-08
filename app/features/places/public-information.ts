@@ -92,3 +92,38 @@ export function publicObservedHours(rows: RecordedHoursObservation[]): PublicObs
     publishedOn: informationDate(first.sourcePublishedAt ?? undefined),
   };
 }
+
+export interface RecordedParkingObservation {
+  availability: string;
+  sourcePublisher: string;
+  sourceUrl: string;
+  sourcePublishedAt: string | null;
+}
+
+export interface PublicObservedParking {
+  labels: string[];
+  sourcePublisher: string;
+  sourceUrl: string;
+  publishedOn: string | null;
+}
+
+const PARKING_AVAILABILITY_LABELS: Record<string, string> = {
+  AVAILABLE: "주차 가능",
+  UNAVAILABLE: "전용 주차 공간 없음",
+  DIFFICULT: "주차 협소",
+  PUBLIC_NEARBY: "인근 공영주차장",
+};
+
+/** Blog/visit-review parking mentions are source claims: shape them with provenance, dropping malformed rows instead of guessing. */
+export function publicObservedParking(rows: RecordedParkingObservation[]): PublicObservedParking | null {
+  if (!rows.length) return null;
+  const first = rows[0];
+  const tokens = first.availability.split(",").map((token) => token.trim()).filter((token) => token in PARKING_AVAILABILITY_LABELS);
+  if (!tokens.length) return null;
+  return {
+    labels: [...new Set(tokens)].map((token) => PARKING_AVAILABILITY_LABELS[token]),
+    sourcePublisher: first.sourcePublisher,
+    sourceUrl: first.sourceUrl,
+    publishedOn: informationDate(first.sourcePublishedAt ?? undefined),
+  };
+}

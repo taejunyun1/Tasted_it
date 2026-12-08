@@ -10,6 +10,7 @@ import {
   placeCategories,
   placeLivenessStates,
   placeHoursObservations,
+  placeParkingObservations,
   placeOperatingHours,
   placeSlugRedirects,
   places,
@@ -26,7 +27,7 @@ import type {
 import { publicVenueVisibilityCondition } from "./public-venue-visibility.server";
 import { attachTempCatalog } from "../temp-catalog/temp-catalog.server";
 import { PUBLIC_PLACE_PAGE_SIZE } from "./public-place-pagination";
-import { informationDate, publicObservedHours, publicOperatingDays } from "./public-information";
+import { informationDate, publicObservedHours, publicObservedParking, publicOperatingDays } from "./public-information";
 import { reviewedPlacePhotoOriginal } from "../poi-media/photo-original-sources";
 
 interface UpsertPlaceInput {
@@ -481,15 +482,17 @@ export async function getPlaceBySlug(
       statusText: "PLACE_NOT_FOUND",
     });
   }
-  const [[withRating], hours, observations] = await Promise.all([
+  const [[withRating], hours, observations, parkingObservations] = await Promise.all([
     attachLatestNonStaleRatingSnapshots(db, [place]),
     db.select({ weekday: placeOperatingHours.weekday, opensAt: placeOperatingHours.opensAt, closesAt: placeOperatingHours.closesAt, isClosed: placeOperatingHours.isClosed, lastVerifiedAt: placeOperatingHours.lastVerifiedAt })
       .from(placeOperatingHours).where(eq(placeOperatingHours.placeId, place.id)),
     db.select({ weekday: placeHoursObservations.weekday, opensAt: placeHoursObservations.opensAt, closesAt: placeHoursObservations.closesAt, isClosed: placeHoursObservations.isClosed, note: placeHoursObservations.note, sourcePublisher: placeHoursObservations.sourcePublisher, sourceUrl: placeHoursObservations.sourceUrl, sourcePublishedAt: placeHoursObservations.sourcePublishedAt, observedAt: placeHoursObservations.observedAt })
       .from(placeHoursObservations).where(eq(placeHoursObservations.placeId, place.id)),
+    db.select({ availability: placeParkingObservations.availability, sourcePublisher: placeParkingObservations.sourcePublisher, sourceUrl: placeParkingObservations.sourceUrl, sourcePublishedAt: placeParkingObservations.sourcePublishedAt })
+      .from(placeParkingObservations).where(eq(placeParkingObservations.placeId, place.id)),
   ]);
   const operatingHours = publicOperatingDays(hours);
-  return { ...withRating, operatingHours, observedHours: operatingHours.length ? undefined : (publicObservedHours(observations) ?? undefined) };
+  return { ...withRating, operatingHours, observedHours: operatingHours.length ? undefined : (publicObservedHours(observations) ?? undefined), observedParking: place.parkingSummary?.trim() ? undefined : (publicObservedParking(parkingObservations) ?? undefined) };
 }
 
 export async function resolvePlaceSlugRedirect(
