@@ -119,10 +119,20 @@ export function normalizeParkingItem(item: Record<string, unknown>, now = new Da
 
 export function parseParkingResponse(payload: unknown) {
   const value = payload as { response?: { header?: { resultCode?: string; resultMsg?: string }; body?: { totalCount?: number; items?: unknown[] | { item?: unknown[] | unknown } } } };
-  const code = value.response?.header?.resultCode;
-  if (code != null && code !== "0" && code !== "00") throw new Error(value.response?.header?.resultMsg || "PARKING_DATA_RESPONSE_ERROR");
-  const raw = value.response?.body?.items;
+  // Upstream auth and activation failures arrive in a different envelope
+  // (OpenAPI_ServiceResponse/cmmMsgHeader) or as HTTP 200 error bodies.
+  // Without a strict shape check those payloads previously fell through as
+  // totalCount=0 with no items, which looked like a completed empty sync.
+  if (!value || typeof value !== "object" || !value.response || typeof value.response !== "object" || !value.response.body || typeof value.response.body !== "object") {
+    const upstream = (payload as { OpenAPI_ServiceResponse?: { cmmMsgHeader?: { errMsg?: string; returnAuthMsg?: string } } })?.OpenAPI_ServiceResponse?.cmmMsgHeader;
+    throw new Error(upstream?.errMsg || upstream?.returnAuthMsg || "PARKING_DATA_RESPONSE_ERROR");
+  }
+  const code = value.response.header?.resultCode;
+  if (code != null && code !== "0" && code !== "00") throw new Error(value.response.header?.resultMsg || "PARKING_DATA_RESPONSE_ERROR");
+  const totalCount = Number(value.response.body.totalCount);
+  if (!Number.isSafeInteger(totalCount) || totalCount < 0) throw new Error("PARKING_DATA_RESPONSE_ERROR");
+  const raw = value.response.body.items;
   const nested = raw && !Array.isArray(raw) && "item" in raw ? raw.item : raw;
   const items = nested == null ? [] : Array.isArray(nested) ? nested : [nested];
-  return { totalCount: Number(value.response?.body?.totalCount ?? 0), items: items as Record<string, unknown>[] };
+  return { totalCount, items: items as Record<string, unknown>[] };
 }

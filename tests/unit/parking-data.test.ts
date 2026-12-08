@@ -23,6 +23,14 @@ describe("parking public data", () => {
 
   it("parses standard response wrappers", () => {
     expect(parseParkingResponse({ response: { header: { resultCode: "00" }, body: { totalCount: 1, items: [{ prkplceNo: "1" }] } } })).toMatchObject({ totalCount: 1, items: [{ prkplceNo: "1" }] });
+    expect(parseParkingResponse({ response: { header: { resultCode: "00" }, body: { totalCount: 0 } } })).toMatchObject({ totalCount: 0, items: [] });
+  });
+
+  it("rejects upstream error envelopes instead of treating them as empty success", () => {
+    expect(() => parseParkingResponse({ OpenAPI_ServiceResponse: { cmmMsgHeader: { errMsg: "SERVICE_KEY_IS_NOT_REGISTERED_ERROR" } } })).toThrow("SERVICE_KEY_IS_NOT_REGISTERED_ERROR");
+    expect(() => parseParkingResponse({})).toThrow("PARKING_DATA_RESPONSE_ERROR");
+    expect(() => parseParkingResponse({ response: { header: { resultCode: "00" } } })).toThrow("PARKING_DATA_RESPONSE_ERROR");
+    expect(() => parseParkingResponse({ response: { body: { totalCount: "not-a-number" } } })).toThrow("PARKING_DATA_RESPONSE_ERROR");
   });
 
   it("preserves unknown hours and accepts explicit midnight and existing clock formats", () => {
