@@ -387,6 +387,22 @@ describe("visual source discovery", () => {
     });
   });
 
+  it("preserves the Kakao candidate phone in review evidence", async () => {
+    const target = await fixture();
+    const row = {
+      id: "123456789", name: "식육식당", categoryGroupCode: "FD6",
+      address: "광주광역시 북구 청계로 48", roadAddress: "광주광역시 북구 청계로 48",
+      longitude: 126.9006, latitude: 35.2, phone: "062-262-4100", placeUrl: "https://place.map.kakao.com/123456789",
+    };
+    const kakaoSearch = vi.fn(async () => ({ documents: [row] }));
+
+    const result = await runVisualSourceDiscovery(target.db, {
+      placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "category", kakaoSearch,
+    });
+
+    expect(result.results[0].reviewCandidates[0]).toMatchObject({ phone: "062-262-4100" });
+  });
+
   it("does not use an ambiguous Kakao candidate even when it has a place URL", async () => {
     const target = await fixture();
     const row = {
