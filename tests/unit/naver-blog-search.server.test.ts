@@ -49,6 +49,53 @@ describe("createNaverBlogSearchAdapter", () => {
     expect(parsed.searchParams.get("display")).toBe("5");
     expect(new Headers(init.headers).get("X-NCP-APIGW-API-KEY-ID")).toBe("id");
   });
+  it("retries with a city-only relaxed query when the strict query returns zero items", async () => {
+    const queries: string[] = [];
+    const fetchImpl = vi.fn(async (url: string) => {
+      const query = new URL(url).searchParams.get("query") ?? "";
+      queries.push(query);
+      const relaxed = queries.length > 1;
+      return new Response(JSON.stringify({
+        total: relaxed ? 3 : 0,
+        items: relaxed ? [{
+          title: "<b>미성해물칼국수</b> 방문기",
+          link: "https://blog.naver.com/example/223000000001",
+          description: "여수 칼국수 후기",
+          bloggername: "공개 블로거",
+          bloggerlink: "https://blog.naver.com/example",
+          postdate: "20261201",
+        }] : [],
+      }));
+    }) as never;
+    const adapter = createNaverBlogSearchAdapter(env, { database: quotaDb(), fetchImpl });
+    const results = await adapter.search(input, { source: "VISUAL_SOURCE_DISCOVERY" });
+    expect(results).toHaveLength(1);
+    expect(queries).toHaveLength(2);
+    expect(queries[0]).toBe("미성해물칼국수 여수시 동문로 125");
+    expect(queries[1]).toBe("미성해물칼국수 여수시");
+  });
+
+  it("does not retry when the strict query already returns items", async () => {
+    let calls = 0;
+    const fetchImpl = vi.fn(async () => {
+      calls += 1;
+      return new Response(JSON.stringify({
+        total: 1,
+        items: [{
+          title: "<b>미성해물칼국수</b> 방문기",
+          link: "https://blog.naver.com/example/223000000001",
+          description: "동문로 125",
+          bloggername: "공개 블로거",
+          bloggerlink: "https://blog.naver.com/example",
+          postdate: "20261201",
+        }],
+      }));
+    }) as never;
+    const adapter = createNaverBlogSearchAdapter(env, { database: quotaDb(), fetchImpl });
+    await expect(adapter.search(input, { source: "VISUAL_SOURCE_DISCOVERY" })).resolves.toHaveLength(1);
+    expect(calls).toBe(1);
+  });
+
   it("keeps the non-secret upstream HTTP status in the diagnostic message", async () => {
     const adapter = createNaverBlogSearchAdapter(env, { database: quotaDb(), fetchImpl: async () => new Response("no", { status: 403 }), clock: () => new Date("2026-12-07T14:00:00.000Z") });
     await expect(adapter.search(input, { source: "VISUAL_SOURCE_DISCOVERY" })).rejects.toMatchObject({
