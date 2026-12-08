@@ -69,7 +69,7 @@ export interface PublicObservedHours {
 /** Blog/visit-review hours are source claims, not verification: shape them like admin hours but keep provenance attached. */
 export function publicObservedHours(rows: RecordedHoursObservation[]): PublicObservedHours | null {
   if (!rows.length) return null;
-  const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const time = /^([01]\d|2[0-4]):[0-5]\d$/;
   const days = Array.from({ length: 7 }, (_, weekday): PublicOperatingDay | null => {
     const day = rows.filter((row) => row.weekday === weekday);
     if (!day.length) return null;
