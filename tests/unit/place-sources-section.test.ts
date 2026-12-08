@@ -66,4 +66,16 @@ describe("place sources tab", () => {
     expect(route).toContain("<PlaceSourcesSection");
     expect(route).toContain("instagramMediaKind");
   });
+
+  it("passes extra images from one verified source through to the sources section", () => {
+    const sources = reviewedPlaceVerifiedSources({
+      id: "bdb52cd7-0d9b-449c-a639-62d34888a185",
+      name: "카페 배러",
+      address: "전남광주통합특별시 나주시 영산포로 158, 1층 일부 (이창동)",
+    });
+    expect(sources.length).toBe(1);
+    expect(sources[0].imageUrl).toContain("t1.daumcdn.net");
+    expect(sources[0].extraImageUrls?.length).toBe(2);
+    expect(section).toContain("extraImageUrls?.slice(0, 2)");
+  });
 });
