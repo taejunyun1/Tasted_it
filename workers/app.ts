@@ -13,6 +13,7 @@ import { handleIntakeNaverVerificationRequest } from "../app/features/operations
 import { handlePublicSyncCatchupRequest } from "../app/features/operations/public-sync-catchup.server";
 import { handleRsiOnDemandRequest, runScheduledRsiSelfCheck } from "../app/features/operations/rsi-self-check.server";
 import { handleVisualSourceDiscoveryRequest } from "../app/features/operations/visual-source-discovery.server";
+import { handleGooglePlacesProbeRequest } from "../app/features/operations/google-places-probe.server";
 
 const requestHandler = createRequestHandler(
   () => import("virtual:react-router/server-build"),
@@ -31,6 +32,8 @@ export default withDeploymentFence<Env & Pick<Cloudflare.Env,
     if (publicSyncCatchup) return withSecurityHeaders(publicSyncCatchup, request);
     const visualSourceDiscovery = await handleVisualSourceDiscoveryRequest(request, env);
     if (visualSourceDiscovery) return withSecurityHeaders(visualSourceDiscovery, request);
+    const googlePlacesProbe = await handleGooglePlacesProbeRequest(request, env);
+    if (googlePlacesProbe) return withSecurityHeaders(googlePlacesProbe, request);
     return withSecurityHeaders(await requestHandler(request), request, env.POI_INSTAGRAM_PHOTO_ENABLED, {
       threads: env.POI_THREADS_PHOTO_ENABLED,
       youtube: env.POI_YOUTUBE_VISUAL_ENABLED,
