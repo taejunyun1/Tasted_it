@@ -49,8 +49,9 @@ export function createNaverBlogSearchAdapter(
   const clock = options.clock ?? (() => new Date());
   return {
     async search(input, context) {
-      const useLegacy = Boolean(env.NAVER_LOCAL_SEARCH_CLIENT_ID?.trim() && env.NAVER_LOCAL_SEARCH_CLIENT_SECRET?.trim());
-      const configured = useLegacy || Boolean(env.NAVER_API_HUB_KEY_ID?.trim() && env.NAVER_API_HUB_KEY?.trim());
+      const useApiHub = Boolean(env.NAVER_API_HUB_KEY_ID?.trim() && env.NAVER_API_HUB_KEY?.trim());
+      const useLegacy = !useApiHub && Boolean(env.NAVER_LOCAL_SEARCH_CLIENT_ID?.trim() && env.NAVER_LOCAL_SEARCH_CLIENT_SECRET?.trim());
+      const configured = useLegacy || useApiHub;
       if (env.NAVER_LOCAL_SEARCH_ENABLED !== "true" || !configured) {
         throw new NaverLocalSearchError("NAVER_LOCAL_SEARCH_DISABLED");
       }
