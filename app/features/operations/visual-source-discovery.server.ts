@@ -334,15 +334,21 @@ function canonicalNaverBlogPostUrl(value: string) {
   }
 }
 
+function visualBlogAddressTokens(address: string) {
+  const tokens = address.trim().split(/[\s,]+/u).filter(Boolean);
+  // Bloggers rarely write the merged top-level administrative token (전남광주통합특별시 등); drop it for recall.
+  return tokens.length > 1 && /(?:특별자치시|특별자치도|특별시|광역시|도)$/u.test(tokens[0]!) ? tokens.slice(1) : tokens;
+}
+
 function visualBlogQuery(businessName: string, address: string) {
-  const tokens = address.trim().split(/\s+/).filter(Boolean);
+  const tokens = visualBlogAddressTokens(address);
   const road = address.match(/([가-힣A-Za-z0-9]+(?:로|길)\s*\d+(?:-\d+)?)/u)?.[1]?.replace(/\s+/g, " ");
   const region = tokens.slice(0, 2).join(" ");
-  return `${businessName.trim()} ${region} ${road ?? tokens.slice(2, 4).join(" ").replaceAll(",", "")}`.replace(/\s+/g, " ").trim();
+  return `${businessName.trim()} ${region} ${road ?? tokens.slice(2, 4).join(" ")}`.replace(/\s+/g, " ").trim();
 }
 
 function visualBlogRelaxedQuery(businessName: string, address: string) {
-  const tokens = address.trim().split(/\s+/).filter(Boolean);
+  const tokens = visualBlogAddressTokens(address);
   return `${businessName.trim()} ${tokens.slice(0, 2).join(" ")}`.replace(/\s+/g, " ").trim();
 }
 
