@@ -77,60 +77,80 @@ export function createNaverBlogSearchAdapter(
         throw new NaverLocalSearchError(error instanceof NaverAccountingError ? error.code : "NAVER_ACCOUNTING_UNAVAILABLE");
       }
 
-      const url = new URL(useLegacy ? NAVER_LEGACY_BLOG_SEARCH_URL : NAVER_BLOG_SEARCH_URL);
-      const searchParams = new URLSearchParams({
-        query: buildQuery(input),
-        display: String(NAVER_BLOG_SEARCH_RESULT_LIMIT),
-        start: "1",
-        sort: "sim",
-      });
-      if (!useLegacy) searchParams.set("format", "json");
-      url.search = searchParams.toString();
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), NAVER_BLOG_SEARCH_TIMEOUT_MS);
+      const hasLegacyKeys = Boolean(env.NAVER_LOCAL_SEARCH_CLIENT_ID?.trim() && env.NAVER_LOCAL_SEARCH_CLIENT_SECRET?.trim());
+      const legacyCascade: boolean[] = useApiHub ? (hasLegacyKeys ? [false, true] : [false]) : [true];
       let responseReceived = false;
-      try {
-        let response: Response;
+      const requestOnce = async (legacyMode: boolean): Promise<NaverBlogCandidate[]> => {
+        const url = new URL(legacyMode ? NAVER_LEGACY_BLOG_SEARCH_URL : NAVER_BLOG_SEARCH_URL);
+        const searchParams = new URLSearchParams({
+          query: buildQuery(input),
+          display: String(NAVER_BLOG_SEARCH_RESULT_LIMIT),
+          start: "1",
+          sort: "sim",
+        });
+        if (!legacyMode) searchParams.set("format", "json");
+        url.search = searchParams.toString();
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), NAVER_BLOG_SEARCH_TIMEOUT_MS);
         try {
-          response = await fetchImpl(url.toString(), {
-            headers: useLegacy ? {
-              "X-Naver-Client-Id": env.NAVER_LOCAL_SEARCH_CLIENT_ID!,
-              "X-Naver-Client-Secret": env.NAVER_LOCAL_SEARCH_CLIENT_SECRET!,
-            } : {
-              "X-NCP-APIGW-API-KEY-ID": env.NAVER_API_HUB_KEY_ID,
-              "X-NCP-APIGW-API-KEY": env.NAVER_API_HUB_KEY,
-            },
-            signal: controller.signal,
-          });
-        } catch {
-          throw new NaverLocalSearchError(controller.signal.aborted ? "NAVER_LOCAL_SEARCH_TIMEOUT" : "NAVER_LOCAL_SEARCH_UNAVAILABLE", !controller.signal.aborted);
+          let response: Response;
+          try {
+            response = await fetchImpl(url.toString(), {
+              headers: legacyMode ? {
+                "X-Naver-Client-Id": env.NAVER_LOCAL_SEARCH_CLIENT_ID!,
+                "X-Naver-Client-Secret": env.NAVER_LOCAL_SEARCH_CLIENT_SECRET!,
+              } : {
+                "X-NCP-APIGW-API-KEY-ID": env.NAVER_API_HUB_KEY_ID,
+                "X-NCP-APIGW-API-KEY": env.NAVER_API_HUB_KEY,
+              },
+              signal: controller.signal,
+            });
+          } catch {
+            throw new NaverLocalSearchError(controller.signal.aborted ? "NAVER_LOCAL_SEARCH_TIMEOUT" : "NAVER_LOCAL_SEARCH_UNAVAILABLE", !controller.signal.aborted);
+          }
+          responseReceived = true;
+          if (!response.ok) throw httpError(response.status, legacyMode ? "LEGACY" : "API_HUB");
+          let payload: unknown;
+          try {
+            payload = await response.json();
+          } catch {
+            throw new NaverLocalSearchError(controller.signal.aborted ? "NAVER_LOCAL_SEARCH_TIMEOUT" : "NAVER_LOCAL_SEARCH_RESPONSE_INVALID");
+          }
+          const parsed = responseSchema.safeParse(projectResponse(payload));
+          if (!parsed.success) throw new NaverLocalSearchError("NAVER_LOCAL_SEARCH_RESPONSE_INVALID");
+          return parsed.data.items.map((item) => ({
+            title: stripMarkup(item.title).trim(),
+            link: item.link.trim(),
+            description: stripMarkup(item.description).trim(),
+            postdate: item.postdate,
+          }));
+        } finally {
+          clearTimeout(timeout);
         }
-        responseReceived = true;
-        if (!response.ok) throw httpError(response.status, useLegacy ? "LEGACY" : "API_HUB");
-        let payload: unknown;
+      };
+      let result: NaverBlogCandidate[] | null = null;
+      let lastError: unknown = null;
+      for (const legacyMode of legacyCascade) {
         try {
-          payload = await response.json();
-        } catch {
-          throw new NaverLocalSearchError(controller.signal.aborted ? "NAVER_LOCAL_SEARCH_TIMEOUT" : "NAVER_LOCAL_SEARCH_RESPONSE_INVALID");
+          result = await requestOnce(legacyMode);
+          lastError = null;
+          break;
+        } catch (error) {
+          lastError = error;
+          const code = error instanceof NaverLocalSearchError ? error.code : "NAVER_LOCAL_SEARCH_UNAVAILABLE";
+          const isLastMode = legacyMode === legacyCascade[legacyCascade.length - 1];
+          if (code !== "NAVER_LOCAL_SEARCH_REJECTED" || isLastMode) break;
         }
-        const parsed = responseSchema.safeParse(projectResponse(payload));
-        if (!parsed.success) throw new NaverLocalSearchError("NAVER_LOCAL_SEARCH_RESPONSE_INVALID");
-        await settleNaverAttempt(options.database, { id: attemptId, now: clock().toISOString(), outcome: "SUCCEEDED" });
-        return parsed.data.items.map((item) => ({
-          title: stripMarkup(item.title).trim(),
-          link: item.link.trim(),
-          description: stripMarkup(item.description).trim(),
-          postdate: item.postdate,
-        }));
-      } catch (error) {
-        if (error instanceof NaverAccountingError) throw new NaverLocalSearchError("NAVER_ACCOUNTING_UNAVAILABLE");
-        const code = error instanceof NaverLocalSearchError ? error.code : "NAVER_LOCAL_SEARCH_UNAVAILABLE";
-        try { await settleNaverAttempt(options.database, { id: attemptId, now: clock().toISOString(), outcome: !responseReceived || code === "NAVER_LOCAL_SEARCH_TIMEOUT" ? "UNKNOWN" : "FAILED", failureCode: code }); }
-        catch { throw new NaverLocalSearchError("NAVER_ACCOUNTING_UNAVAILABLE"); }
-        throw error;
-      } finally {
-        clearTimeout(timeout);
       }
+      if (result !== null) {
+        await settleNaverAttempt(options.database, { id: attemptId, now: clock().toISOString(), outcome: "SUCCEEDED" });
+        return result;
+      }
+      if (lastError instanceof NaverAccountingError) throw new NaverLocalSearchError("NAVER_ACCOUNTING_UNAVAILABLE");
+      const code = lastError instanceof NaverLocalSearchError ? lastError.code : "NAVER_LOCAL_SEARCH_UNAVAILABLE";
+      try { await settleNaverAttempt(options.database, { id: attemptId, now: clock().toISOString(), outcome: !responseReceived || code === "NAVER_LOCAL_SEARCH_TIMEOUT" ? "UNKNOWN" : "FAILED", failureCode: code }); }
+      catch { throw new NaverLocalSearchError("NAVER_ACCOUNTING_UNAVAILABLE"); }
+      throw lastError instanceof Error ? lastError : new NaverLocalSearchError("NAVER_LOCAL_SEARCH_UNAVAILABLE");
     },
   };
 }

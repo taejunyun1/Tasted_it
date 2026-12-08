@@ -66,6 +66,47 @@ describe("createNaverBlogSearchAdapter", () => {
     expect(new URL(url).origin + new URL(url).pathname).toBe("https://naverapihub.apigw.ntruss.com/search/v1/blog");
   });
 
+  it("falls back to legacy credentials when the API hub rejects the request", async () => {
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (url.includes("naverapihub")) return new Response("forbidden", { status: 403 });
+      return new Response(JSON.stringify({
+        total: 1,
+        items: [{ title: "<b>미성해물칼국수</b>", link: "https://blog.naver.com/x/1", description: "후기", postdate: "20261201" }],
+      }));
+    });
+    const adapter = createNaverBlogSearchAdapter({ ...env, NAVER_LOCAL_SEARCH_CLIENT_ID: "legacy-id", NAVER_LOCAL_SEARCH_CLIENT_SECRET: "legacy-secret" }, { database: quotaDb(), fetchImpl });
+
+    await expect(adapter.search(input, { source: "VISUAL_SOURCE_DISCOVERY" })).resolves.toEqual([{
+      title: "미성해물칼국수",
+      link: "https://blog.naver.com/x/1",
+      description: "후기",
+      postdate: "20261201",
+    }]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const [secondUrl, secondInit] = fetchImpl.mock.calls[1] as [string, RequestInit];
+    expect(new URL(secondUrl).origin + new URL(secondUrl).pathname).toBe("https://openapi.naver.com/v1/search/blog.json");
+    expect(new Headers(secondInit.headers).get("X-Naver-Client-Id")).toBe("legacy-id");
+  });
+
+  it("does not fall back when the hub failure is not a rejection", async () => {
+    const fetchImpl = vi.fn(async () => new Response("err", { status: 500 }));
+    const adapter = createNaverBlogSearchAdapter({ ...env, NAVER_LOCAL_SEARCH_CLIENT_ID: "legacy-id", NAVER_LOCAL_SEARCH_CLIENT_SECRET: "legacy-secret" }, { database: quotaDb(), fetchImpl });
+
+    await expect(adapter.search(input, { source: "VISUAL_SOURCE_DISCOVERY" })).rejects.toMatchObject({ code: "NAVER_LOCAL_SEARCH_UNAVAILABLE" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the legacy rejection detail when both modes are rejected", async () => {
+    const fetchImpl = vi.fn(async () => new Response("no", { status: 403 }));
+    const adapter = createNaverBlogSearchAdapter({ ...env, NAVER_LOCAL_SEARCH_CLIENT_ID: "legacy-id", NAVER_LOCAL_SEARCH_CLIENT_SECRET: "legacy-secret" }, { database: quotaDb(), fetchImpl });
+
+    await expect(adapter.search(input, { source: "VISUAL_SOURCE_DISCOVERY" })).rejects.toMatchObject({
+      code: "NAVER_LOCAL_SEARCH_REJECTED",
+      message: "NAVER_LOCAL_SEARCH_REJECTED:LEGACY_HTTP_403",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("uses the legacy official Search endpoint only when hub credentials are absent", async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ total: 0, items: [] })));
     const adapter = createNaverBlogSearchAdapter({ NAVER_LOCAL_SEARCH_ENABLED: "true", NAVER_LOCAL_SEARCH_DAILY_LIMIT: "20000", NAVER_LOCAL_SEARCH_CLIENT_ID: "legacy-id", NAVER_LOCAL_SEARCH_CLIENT_SECRET: "legacy-secret" }, { database: quotaDb(), fetchImpl });
