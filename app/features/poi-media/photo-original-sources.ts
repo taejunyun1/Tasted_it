@@ -5,6 +5,7 @@ export type PlacePhotoOriginalSource = {
   publisher: string;
   disclosure?: string;
   imageUrl?: string;
+  extraImageUrls?: readonly string[];
   mediaKind?: "video";
   embed?: { provider: "threads" | "youtube"; url: string };
 };
@@ -1503,11 +1504,9 @@ const REVIEWED_SOURCES: readonly ReviewedSource[] = [
   { id: "bd4d8fe3-cec1-43c0-978a-42c5cd535ecf", name: "카페 다화", address: "전남광주통합특별시 영광군 법성면 숲쟁이길 77-14", publisher: "네이버 블로그 · 방문 후기", url: "https://m.blog.naver.com/taerimi1031/224392591375", imageUrl: "https://blogthumb.pstatic.net/MjAyNjA4MjRfMjkz/MDAxNzg3NTQwMTIzNDkz.R59OAA7RK_uwhH5g1vibYcrh_UW9_gVwPPs0tJYZxmAg.whs_j_retr_oX254SYt_FJp5KuUyw2Cdv6tyAAg7iy4g.JPEG/IMG%A3%DF4056.jpg?type=w2" },
   { id: "5737e8d4-15d2-4de2-acfc-37b53d9b1a1e", name: "국수어때", address: "전남광주통합특별시 순천시 남산로 145, 1층 (풍덕동)", publisher: "네이버 블로그 · 방문 후기", url: "https://m.blog.naver.com/sieun4865/224383349295", imageUrl: "https://blogthumb.pstatic.net/MjAyNjA4MTlfMjc0/MDAxNzg3MTE5MTgzOTA0.knyFh1O3waDGXCoTgRbeoxEggVoADWMlc3UwiYfwDsYg.RYHM4D1WIe8wfCsOopUvooP9z84YMZ5AlarwgGwzTUMg.JPEG/900_20260819_131728.jpg?type=w2" },
   { id: "5859fb42-3c0b-4df4-8b07-e8ca35bcbeb3", name: "신안홍어탕집", address: "전남광주통합특별시 목포시 청호로219번길 51, B동 105,205호 (죽교동, 신안실크밸리7차아파트)", publisher: "네이버 블로그 · 방문 후기", url: "https://m.blog.naver.com/97pooh/224469491042", imageUrl: "https://blogthumb.pstatic.net/MjAyNjExMDhfNTcg/MDAxNzk0MTI4ODc4MTM5.5sRhDswzAmSCpX76Ee_MZ-0KdULYgF7PI2IDRlpsmyQg.CgTV7aRLlGsO4aRj4DUnBUDyx2P6ucmh2RjphcMHXnQg.JPEG/IMG%A3%DF0234.JPG?type=w2" },
-  { id: "bdb52cd7-0d9b-449c-a639-62d34888a185", name: "카페 배러", address: "전남광주통합특별시 나주시 영산포로 158, 1층 일부 (이창동)", publisher: "다음 카페 · 너와 나의 아름다운 동행", url: "https://cafe.daum.net/365together/CNQe/4172", imageUrl: "https://t1.daumcdn.net/cafeattach/1S2rY/cc5428bfefc1ae0d3844c81d67c2ff11356651e0" },
+  { id: "bdb52cd7-0d9b-449c-a639-62d34888a185", name: "카페 배러", address: "전남광주통합특별시 나주시 영산포로 158, 1층 일부 (이창동)", publisher: "다음 카페 · 너와 나의 아름다운 동행", url: "https://cafe.daum.net/365together/CNQe/4172", imageUrl: "https://t1.daumcdn.net/cafeattach/1S2rY/cc5428bfefc1ae0d3844c81d67c2ff11356651e0", extraImageUrls: ["https://t1.daumcdn.net/cafeattach/1S2rY/ac717e853000ea4f1fe392919ab2db373103a7e8", "https://t1.daumcdn.net/cafeattach/1S2rY/8429d92c9e54b7651fb211f7f4125b33900862c9"] },
 ];
 const ADDITIONAL_REVIEWED_SOURCES: readonly ReviewedSource[] = [
-  { id: "bdb52cd7-0d9b-449c-a639-62d34888a185", name: "카페 배러", address: "전남광주통합특별시 나주시 영산포로 158, 1층 일부 (이창동)", publisher: "다음 카페 · 너와 나의 아름다운 동행", url: "https://cafe.daum.net/365together/CNQe/4172", imageUrl: "https://t1.daumcdn.net/cafeattach/1S2rY/ac717e853000ea4f1fe392919ab2db373103a7e8" },
-  { id: "bdb52cd7-0d9b-449c-a639-62d34888a185", name: "카페 배러", address: "전남광주통합특별시 나주시 영산포로 158, 1층 일부 (이창동)", publisher: "다음 카페 · 너와 나의 아름다운 동행", url: "https://cafe.daum.net/365together/CNQe/4172", imageUrl: "https://t1.daumcdn.net/cafeattach/1S2rY/8429d92c9e54b7651fb211f7f4125b33900862c9" },
   { id: "2fbc5e75-9aad-4afd-b95f-7bd2e72fb4ef", name: "만복이네 식당", address: "전남광주통합특별시 무안군 청계면 청계중앙길 8-2, 1층", publisher: "네이버 블로그 · 방문 후기", url: "https://m.blog.naver.com/cwg9311/224427235411", imageUrl: "https://blogthumb.pstatic.net/MjAyNjA5MzBfNjMg/MDAxNzkwNzUyNzU1NDEw.Q9jVmV8UfrbFJRAur9nQqsxWasbukFvcP9NgtEpsc7Ag.NGFvRHq57CiBsjFenk6Z3MZUUlnbS9Lfe-McbFDEmJAg.JPEG/IMG%A3%DF0016.jpg?type=w2" },
   { id: "079c7d81-2995-4784-afd1-1d442570f977", name: "만나공원", address: "전남광주통합특별시 무안군 삼향읍 후광대로 292, 남악 도휘에드가 2차 오피스텔 203호", publisher: "네이버 블로그 · 방문 후기", url: "https://m.blog.naver.com/qkralfl2020/224435100159", imageUrl: "https://blogthumb.pstatic.net/MjAyNjEwMDhfMjQw/MDAxNzkxNDI3NTAzMzY4.9Q0gidXMNWWVzSrIsmT-moly0QiwNtkWiOQgesnNaUgg.WmTNQanQtng32Y-ctf-fIoAZYOq4RrNcFHK-zuPnGZgg.JPEG/IMG%A3%DF1069.jpg?type=w2" },
   { id: "079c7d81-2995-4784-afd1-1d442570f977", name: "만나공원", address: "전남광주통합특별시 무안군 삼향읍 후광대로 292, 남악 도휘에드가 2차 오피스텔 203호", publisher: "네이버 블로그 · 방문 후기", url: "https://m.blog.naver.com/258woon/224426995127", imageUrl: "https://blogthumb.pstatic.net/MjAyNjA5MDNfMTc1/MDAxNzg4NDEyMDUyNzcz.sIcC84X856qrodwL5JolGdZc8hw6tZBXHk3DcheNFPYg.pQIYcbmO1T5qt0cdAuf405V8oK7cl7DykeXd2X81_XYg.JPEG/IMG%A3%DF6364.JPG?type=w2" },
@@ -1720,6 +1719,7 @@ export type PlaceVerifiedSource = {
   url: string;
   mediaKind?: "video";
   imageUrl?: string;
+  extraImageUrls?: readonly string[];
   disclosure?: string;
 };
 

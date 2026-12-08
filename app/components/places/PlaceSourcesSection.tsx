@@ -27,7 +27,10 @@ export function PlaceSourcesSection({ sources, instagramPostUrl, instagramMediaK
     <p className="text-xs text-neutral-600">사진·영상 등 시각자료와 장소 정보의 검증된 원출처입니다.{additionalCount > 0 ? " 주요 시각자료 외 추가 출처도 함께 확인할 수 있어요." : ""}</p>
     <ul className="mt-2 space-y-2">
       {items.map((item) => <li key={item.key} className="flex min-h-11 items-center gap-3 rounded-md border border-neutral-200 bg-white px-3 py-2">
-        {item.imageUrl && <img src={item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-11 w-11 shrink-0 rounded-sm object-cover" />}
+        {item.imageUrl && <span className="flex shrink-0 gap-1">
+          <img src={item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-11 w-11 rounded-sm object-cover" />
+          {item.extraImageUrls?.slice(0, 2).map((extraUrl) => <img key={extraUrl} src={extraUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-11 w-11 rounded-sm object-cover" />)}
+        </span>}
         <div className="min-w-0 flex-1 text-xs [overflow-wrap:anywhere]">
           <span className="font-medium">{item.publisher}</span>
           <span className="text-neutral-500"> · {mediaLabel(item)}{item.disclosure ? ` · ${item.disclosure}` : ""}{item.url === primaryUrl ? " · 대표" : ""}</span>
