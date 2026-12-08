@@ -45,7 +45,7 @@ describe("createNaverBlogSearchAdapter", () => {
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
     const parsed = new URL(url);
     expect(parsed.origin + parsed.pathname).toBe("https://naverapihub.apigw.ntruss.com/search/v1/blog");
-    expect(parsed.searchParams.get("query")).toBe("미성해물칼국수 전남광주통합특별시 여수시 동문로 125");
+    expect(parsed.searchParams.get("query")).toBe("미성해물칼국수 여수시 동문로 125");
     expect(parsed.searchParams.get("display")).toBe("5");
     expect(new Headers(init.headers).get("X-NCP-APIGW-API-KEY-ID")).toBe("id");
   });

@@ -162,7 +162,14 @@ function validInput(input: NaverBlogSearchInput) {
 }
 
 function buildQuery(input: NaverBlogSearchInput) {
-  return `${input.businessName.trim()} ${input.address.trim().split(/\s+/).slice(0, 4).join(" ")}`.trim();
+  return `${input.businessName.trim()} ${blogQueryAddressTokens(input.address).slice(0, 3).join(" ")}`.trim();
+}
+
+// Bloggers rarely write the merged top-level administrative token (전남광주통합특별시 등).
+// Keeping it in the AND-query collapses recall to zero, so drop it and keep city/road discipline.
+export function blogQueryAddressTokens(address: string) {
+  const tokens = address.trim().split(/[\s,]+/u).filter(Boolean);
+  return tokens.length > 1 && /(?:특별자치시|특별자치도|특별시|광역시|도)$/u.test(tokens[0]!) ? tokens.slice(1) : tokens;
 }
 
 function httpError(status: number, authMode: "API_HUB" | "LEGACY") {
