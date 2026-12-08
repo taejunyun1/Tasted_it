@@ -57,9 +57,18 @@ describe("createNaverBlogSearchAdapter", () => {
     });
   });
 
-  it("uses the legacy official Search endpoint when existing legacy credentials are configured", async () => {
+  it("prefers the API hub over legacy credentials when both are configured", async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ total: 0, items: [] })));
     const adapter = createNaverBlogSearchAdapter({ ...env, NAVER_LOCAL_SEARCH_CLIENT_ID: "legacy-id", NAVER_LOCAL_SEARCH_CLIENT_SECRET: "legacy-secret" }, { database: quotaDb(), fetchImpl });
+
+    await expect(adapter.search(input, { source: "VISUAL_SOURCE_DISCOVERY" })).resolves.toEqual([]);
+    const [url] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    expect(new URL(url).origin + new URL(url).pathname).toBe("https://naverapihub.apigw.ntruss.com/search/v1/blog");
+  });
+
+  it("uses the legacy official Search endpoint only when hub credentials are absent", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ total: 0, items: [] })));
+    const adapter = createNaverBlogSearchAdapter({ NAVER_LOCAL_SEARCH_ENABLED: "true", NAVER_LOCAL_SEARCH_DAILY_LIMIT: "20000", NAVER_LOCAL_SEARCH_CLIENT_ID: "legacy-id", NAVER_LOCAL_SEARCH_CLIENT_SECRET: "legacy-secret" }, { database: quotaDb(), fetchImpl });
 
     await expect(adapter.search(input, { source: "VISUAL_SOURCE_DISCOVERY" })).resolves.toEqual([]);
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
