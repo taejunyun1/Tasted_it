@@ -80,10 +80,10 @@ export function createNaverBlogSearchAdapter(
       const hasLegacyKeys = Boolean(env.NAVER_LOCAL_SEARCH_CLIENT_ID?.trim() && env.NAVER_LOCAL_SEARCH_CLIENT_SECRET?.trim());
       const legacyCascade: boolean[] = useApiHub ? (hasLegacyKeys ? [false, true] : [false]) : [true];
       let responseReceived = false;
-      const requestOnce = async (legacyMode: boolean): Promise<NaverBlogCandidate[]> => {
+      const requestOnce = async (legacyMode: boolean, query: string): Promise<NaverBlogCandidate[]> => {
         const url = new URL(legacyMode ? NAVER_LEGACY_BLOG_SEARCH_URL : NAVER_BLOG_SEARCH_URL);
         const searchParams = new URLSearchParams({
-          query: buildQuery(input),
+          query,
           display: String(NAVER_BLOG_SEARCH_RESULT_LIMIT),
           start: "1",
           sort: "sim",
@@ -128,19 +128,25 @@ export function createNaverBlogSearchAdapter(
           clearTimeout(timeout);
         }
       };
-      let result: NaverBlogCandidate[] | null = null;
       let lastError: unknown = null;
-      for (const legacyMode of legacyCascade) {
-        try {
-          result = await requestOnce(legacyMode);
-          lastError = null;
-          break;
-        } catch (error) {
-          lastError = error;
-          const code = error instanceof NaverLocalSearchError ? error.code : "NAVER_LOCAL_SEARCH_UNAVAILABLE";
-          const isLastMode = legacyMode === legacyCascade[legacyCascade.length - 1];
-          if (code !== "NAVER_LOCAL_SEARCH_REJECTED" || isLastMode) break;
+      const searchWithCascade = async (query: string): Promise<NaverBlogCandidate[] | null> => {
+        for (const legacyMode of legacyCascade) {
+          try {
+            return await requestOnce(legacyMode, query);
+          } catch (error) {
+            lastError = error;
+            const code = error instanceof NaverLocalSearchError ? error.code : "NAVER_LOCAL_SEARCH_UNAVAILABLE";
+            const isLastMode = legacyMode === legacyCascade[legacyCascade.length - 1];
+            if (code !== "NAVER_LOCAL_SEARCH_REJECTED" || isLastMode) break;
+          }
         }
+        return null;
+      };
+      // recall cascade: strict query first, then a city-only relaxed retry when strict is empty —
+      // same permit, mirroring the apihub→legacy cascade (upstream volume stays trivial vs the daily cap).
+      let result: NaverBlogCandidate[] | null = await searchWithCascade(buildQuery(input));
+      if (result !== null && result.length === 0) {
+        result = await searchWithCascade(buildQuery(input, true));
       }
       if (result !== null) {
         await settleNaverAttempt(options.database, { id: attemptId, now: clock().toISOString(), outcome: "SUCCEEDED" });
@@ -161,8 +167,11 @@ function validInput(input: NaverBlogSearchInput) {
     && (input.regionCode === "GWANGJU" || input.regionCode === "JEONNAM");
 }
 
-function buildQuery(input: NaverBlogSearchInput) {
-  return `${input.businessName.trim()} ${blogQueryAddressTokens(input.address).slice(0, 3).join(" ")}`.trim();
+function buildQuery(input: NaverBlogSearchInput, relaxed = false) {
+  const tokens = blogQueryAddressTokens(input.address);
+  // relaxed recall: city/district token only — road+number AND-constraints collapse recall
+  // for places whose blog coverage never mentions the exact road.
+  return `${input.businessName.trim()} ${tokens.slice(0, relaxed ? 1 : 3).join(" ")}`.trim();
 }
 
 // Bloggers rarely write the merged top-level administrative token (전남광주통합특별시 등).
