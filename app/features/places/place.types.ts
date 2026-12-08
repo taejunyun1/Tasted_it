@@ -62,6 +62,7 @@ export interface PlaceDetail extends PlaceSummary {
   kakaoPlaceId: string | null;
   informationVerifiedOn?: string | null;
   operatingHours?: import("./public-information").PublicOperatingDay[];
+  observedHours?: import("./public-information").PublicObservedHours;
 }
 
 export interface PlaceFilters {

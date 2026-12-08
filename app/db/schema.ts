@@ -498,6 +498,30 @@ export const placeCategoryV5Runs = sqliteTable(
   (table) => [index("place_category_v5_runs_status_started_idx").on(table.status, table.startedAt)],
 );
 
+/** Source-attributed hours observations: what a named external source published, kept separate from administrator-confirmed hours. */
+export const placeHoursObservations = sqliteTable(
+  "place_hours_observations",
+  {
+    id: text("id").primaryKey(),
+    placeId: text("place_id").notNull().references(() => places.id, { onDelete: "cascade" }),
+    weekday: integer("weekday").notNull(),
+    opensAt: text("opens_at"),
+    closesAt: text("closes_at"),
+    isClosed: integer("is_closed", { mode: "boolean" }).notNull().default(false),
+    note: text("note"),
+    sourcePublisher: text("source_publisher").notNull(),
+    sourceUrl: text("source_url").notNull(),
+    sourceQuote: text("source_quote").notNull(),
+    sourcePublishedAt: text("source_published_at"),
+    observedAt: text("observed_at").notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    index("place_hours_observations_place_idx").on(table.placeId, table.weekday),
+    uniqueIndex("place_hours_observations_place_weekday_source_uidx").on(table.placeId, table.weekday, table.sourceUrl),
+  ],
+);
+
 /** Administrator-confirmed hours only. Missing rows deliberately mean UNKNOWN. */
 export const placeOperatingHours = sqliteTable(
   "place_operating_hours",
