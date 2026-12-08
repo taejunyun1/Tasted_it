@@ -287,7 +287,9 @@ function matchKakaoVisualPlace(input: {
 
 
 function compactVisualText(value: string) {
-  return value.normalize("NFKC").toLocaleLowerCase("ko-KR").replace(/[\s\p{P}\p{S}]+/gu, "");
+  // NAVER search highlights every query term with <b> tags; without stripping them the tag letters
+  // survive compaction and fragment every contiguous name/address match.
+  return value.replace(/<[^>]+>/gu, "").normalize("NFKC").toLocaleLowerCase("ko-KR").replace(/[\s\p{P}\p{S}]+/gu, "");
 }
 
 function roadEvidenceParts(address: string) {
@@ -701,6 +703,11 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
         const matched = matchNaverBlogVisualPost({ businessName: row.businessName, address: licenseAddress, candidates: providerResults });
         item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
         item.blogCandidates = matched.blogCandidates;
+        item.scanDiagnostics = {
+          providerResults: providerResults.length,
+          resultHosts: [...new Set(providerResults.slice(0, 10).map((c) => { try { return new URL(c.link).hostname.toLowerCase(); } catch { return "invalid"; } }))].slice(0, 6),
+          resultSample: providerResults.slice(0, 3).map((c) => ({ title: c.title.slice(0, 80), link: c.link.slice(0, 120) })),
+        };
         if (matched.candidate) {
           item.naverName = matched.candidate.candidate.title;
           item.naverAddress = null;

@@ -326,10 +326,11 @@ describe("visual source discovery", () => {
 
   it("uses an exact-name exact-address NAVER blog post as reviewable visual provenance", async () => {
     const target = await fixture();
+    // production NAVER responses highlight every query term with <b> tags
     const naverBlogSearch = vi.fn(async () => [{
-      title: "빵빵식육식당 방문기",
+      title: "<b>빵빵식육식당</b> 방문기",
       link: "https://blog.naver.com/example/223000000001",
-      description: "청계로 48에서 방문한 사진 후기",
+      description: "<b>청계로</b> <b>48</b>에서 방문한 사진 후기",
       postdate: "20261201",
     }]);
 
@@ -353,9 +354,9 @@ describe("visual source discovery", () => {
   it("keeps a NAVER blog post without exact road-number evidence as review-only", async () => {
     const target = await fixture();
     const naverBlogSearch = vi.fn(async () => [{
-      title: "빵빵식육식당 방문기",
+      title: "<b>빵빵식육식당</b> 방문기",
       link: "https://blog.naver.com/example/223000000001",
-      description: "청계로에서 방문한 후기",
+      description: "<b>청계로</b>에서 방문한 후기",
       postdate: "20261201",
     }]);
 
