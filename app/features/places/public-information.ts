@@ -46,3 +46,49 @@ export function publicOperatingDays(rows: RecordedOperatingHours[]): PublicOpera
     };
   }).filter((day): day is PublicOperatingDay => day !== null);
 }
+
+export interface RecordedHoursObservation {
+  weekday: number;
+  opensAt: string | null;
+  closesAt: string | null;
+  isClosed: boolean;
+  note: string | null;
+  sourcePublisher: string;
+  sourceUrl: string;
+  sourcePublishedAt: string | null;
+  observedAt: string;
+}
+
+export interface PublicObservedHours {
+  days: PublicOperatingDay[];
+  sourcePublisher: string;
+  sourceUrl: string;
+  publishedOn: string | null;
+}
+
+/** Blog/visit-review hours are source claims, not verification: shape them like admin hours but keep provenance attached. */
+export function publicObservedHours(rows: RecordedHoursObservation[]): PublicObservedHours | null {
+  if (!rows.length) return null;
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const days = Array.from({ length: 7 }, (_, weekday): PublicOperatingDay | null => {
+    const day = rows.filter((row) => row.weekday === weekday);
+    if (!day.length) return null;
+    const closed = day.every((row) => row.isClosed);
+    const invalid = (day.some((row) => row.isClosed) && !closed)
+      || day.some((row) => row.isClosed
+        ? row.opensAt !== null || row.closesAt !== null
+        : !time.test(row.opensAt ?? "") || !time.test(row.closesAt ?? ""));
+    if (invalid) return { weekday, summary: "정보 미확인", verifiedOn: null };
+    if (closed) return { weekday, summary: "휴무", verifiedOn: null };
+    const first = day[0];
+    return { weekday, summary: `${first.opensAt}~${first.closesAt}${first.note ? ` (${first.note})` : ""}`, verifiedOn: null };
+  }).filter((day): day is PublicOperatingDay => day !== null);
+  if (!days.length) return null;
+  const first = rows[0];
+  return {
+    days,
+    sourcePublisher: first.sourcePublisher,
+    sourceUrl: first.sourceUrl,
+    publishedOn: informationDate(first.sourcePublishedAt ?? undefined),
+  };
+}
