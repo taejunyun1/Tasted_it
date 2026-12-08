@@ -73,9 +73,11 @@ describe("place sources tab", () => {
       name: "카페 배러",
       address: "전남광주통합특별시 나주시 영산포로 158, 1층 일부 (이창동)",
     });
-    expect(sources.length).toBe(1);
+    expect(sources.length).toBe(2);
     expect(sources[0].imageUrl).toContain("t1.daumcdn.net");
     expect(sources[0].extraImageUrls?.length).toBe(2);
+    expect(sources[1].url).toContain("blog.naver.com");
+    expect(sources[1].extraImageUrls?.length).toBeGreaterThan(0);
     expect(section).toContain("extraImageUrls?.slice(0, 2)");
   });
 });
