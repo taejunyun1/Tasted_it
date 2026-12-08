@@ -93,6 +93,37 @@ export function publicObservedHours(rows: RecordedHoursObservation[]): PublicObs
   };
 }
 
+
+export interface RecordedPhoneObservation {
+  phone: string;
+  sourcePublisher: string;
+  sourceUrl: string;
+  sourcePublishedAt: string | null;
+}
+
+export interface PublicObservedPhone {
+  phone: string;
+  sourcePublisher: string;
+  sourceUrl: string;
+  publishedOn: string | null;
+}
+
+const OBSERVED_PHONE_PATTERN = /^(02|0\d{2,3})-\d{3,4}-\d{4}$/;
+
+/** Blog/visit-review phone mentions are source claims: shape them with provenance, dropping malformed numbers instead of guessing. */
+export function publicObservedPhone(rows: RecordedPhoneObservation[]): PublicObservedPhone | null {
+  if (!rows.length) return null;
+  const first = rows[0];
+  const phone = first.phone.trim();
+  if (!OBSERVED_PHONE_PATTERN.test(phone)) return null;
+  return {
+    phone,
+    sourcePublisher: first.sourcePublisher,
+    sourceUrl: first.sourceUrl,
+    publishedOn: informationDate(first.sourcePublishedAt ?? undefined),
+  };
+}
+
 export interface RecordedParkingObservation {
   availability: string;
   sourcePublisher: string;

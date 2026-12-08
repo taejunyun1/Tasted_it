@@ -64,6 +64,7 @@ export interface PlaceDetail extends PlaceSummary {
   operatingHours?: import("./public-information").PublicOperatingDay[];
   observedHours?: import("./public-information").PublicObservedHours;
   observedParking?: import("./public-information").PublicObservedParking;
+  observedPhone?: import("./public-information").PublicObservedPhone;
 }
 
 export interface PlaceFilters {
