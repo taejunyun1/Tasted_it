@@ -83,6 +83,7 @@ export type VisualSourceReviewCandidate = {
   nameEvidence: "EXACT" | "BRANCH" | "CONTAINED";
   locationEvidence: "EXACT_ADDRESS" | "WITHIN_50M" | "WITHIN_100M" | "BEYOND_100M";
   placeUrl: string | null;
+  phone: string | null;
 };
 
 export type VisualSourceDiscoveryItem = {
@@ -262,6 +263,7 @@ function matchKakaoVisualPlace(input: {
       nameEvidence: candidate.exactName ? "EXACT" as const : candidate.branchName ? "BRANCH" as const : "CONTAINED" as const,
       locationEvidence: candidate.sameAddress ? "EXACT_ADDRESS" as const : candidate.veryCloseCoordinates ? "WITHIN_50M" as const : candidate.closeCoordinates ? "WITHIN_100M" as const : "BEYOND_100M" as const,
       placeUrl: kakaoCanonicalPlaceUrl(candidate.candidate),
+      phone: candidate.candidate.phone,
     }));
   const verified = candidates.filter((candidate) => candidate.exactVerified && candidate.foodOrCafe);
   if (verified.length > 1) return { status: "AMBIGUOUS" as const, candidate: null, evidenceCodes: [] as string[], reviewCandidates };
