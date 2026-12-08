@@ -5,6 +5,7 @@ const KAKAO_CATEGORY_SEARCH_URL = "https://dapi.kakao.com/v2/local/search/catego
 const KAKAO_BLOG_SEARCH_URL = "https://dapi.kakao.com/v2/search/blog";
 const KAKAO_CAFE_SEARCH_URL = "https://dapi.kakao.com/v2/search/cafe";
 const KAKAO_VCLIP_SEARCH_URL = "https://dapi.kakao.com/v2/search/vclip";
+const KAKAO_IMAGE_SEARCH_URL = "https://dapi.kakao.com/v2/search/image";
 const KAKAO_SEARCH_TIMEOUT_MS = 3_000;
 const KAKAO_SEARCH_SIZE = 5;
 const KAKAO_SEARCH_MAX_SIZE = 15;
@@ -52,6 +53,35 @@ export type KakaoBlogCandidate = {
 
 export type KakaoBlogSearchResult = {
   documents: KakaoBlogCandidate[];
+};
+
+const imageCandidateSchema = z.object({
+  collection: z.string(),
+  datetime: z.string().min(1),
+  display_sitename: z.string(),
+  doc_url: z.string().min(1),
+  image_url: z.string().min(1),
+  thumbnail_url: z.string(),
+  width: z.number(),
+  height: z.number(),
+}).strict();
+
+const imageResponseSchema = z.object({
+  documents: z.array(imageCandidateSchema).max(KAKAO_BLOG_SEARCH_SIZE),
+}).strict();
+
+export type KakaoImageCandidate = {
+  collection: string;
+  datetime: string;
+  displaySitename: string;
+  docUrl: string;
+  imageUrl: string;
+  width: number;
+  height: number;
+};
+
+export type KakaoImageSearchResult = {
+  documents: KakaoImageCandidate[];
 };
 
 
@@ -179,6 +209,58 @@ export async function searchKakaoVclipPosts(input: {
   fetchImpl?: typeof fetch;
 }): Promise<KakaoBlogSearchResult> {
   return searchKakaoDocuments(KAKAO_VCLIP_SEARCH_URL, input);
+}
+
+export async function searchKakaoImagePosts(input: {
+  apiKey: string;
+  query: string;
+  fetchImpl?: typeof fetch;
+}): Promise<KakaoImageSearchResult> {
+  if (!input.apiKey.trim() || !input.query.trim() || input.query.length > 240) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
+  const url = new URL(KAKAO_IMAGE_SEARCH_URL);
+  url.search = new URLSearchParams({
+    query: input.query,
+    sort: "accuracy",
+    page: "1",
+    size: String(KAKAO_BLOG_SEARCH_SIZE),
+  }).toString();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), KAKAO_SEARCH_TIMEOUT_MS);
+  try {
+    let response: Response;
+    try {
+      response = await (input.fetchImpl ?? fetch)(url.toString(), {
+        headers: { Authorization: `KakaoAK ${input.apiKey}` },
+        signal: controller.signal,
+      });
+    } catch {
+      if (controller.signal.aborted) throw new KakaoLocalError("KAKAO_REQUEST_TIMEOUT");
+      throw new KakaoLocalError("KAKAO_REQUEST_FAILED");
+    }
+    if (!response.ok) throw httpError(response.status);
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      if (controller.signal.aborted) throw new KakaoLocalError("KAKAO_REQUEST_TIMEOUT");
+      throw new KakaoLocalError("KAKAO_RESPONSE_INVALID");
+    }
+    const parsed = imageResponseSchema.safeParse(body);
+    if (!parsed.success) throw new KakaoLocalError("KAKAO_RESPONSE_INVALID");
+    return {
+      documents: parsed.data.documents.map((document) => ({
+        collection: document.collection.trim(),
+        datetime: document.datetime,
+        displaySitename: document.display_sitename.trim(),
+        docUrl: document.doc_url.trim(),
+        imageUrl: document.image_url.trim(),
+        width: document.width,
+        height: document.height,
+      })),
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function searchKakaoDocuments(endpoint: string, input: {

@@ -268,6 +268,39 @@ describe("visual source discovery", () => {
     expect(result).toMatchObject({ matched: 0, kakaoCalls: 0, kakaoBlogCalls: 1 });
   });
 
+  it("preserves Kakao image candidates with scan diagnostics instead of text matching", async () => {
+    const target = await fixture();
+    const kakaoImageSearch = vi.fn(async () => ({ documents: [{
+      collection: "blog",
+      datetime: "2026-11-02T10:00:00.000+09:00",
+      displaySitename: "티스토리",
+      docUrl: "https://example.tistory.com/42",
+      imageUrl: "https://img.example.com/food.jpg",
+      width: 800,
+      height: 600,
+    }, {
+      collection: "cafe",
+      datetime: "2026-11-01T10:00:00.000+09:00",
+      displaySitename: "다음카페",
+      docUrl: "http://cafe.example.com/insecure",
+      imageUrl: "http://img.example.com/insecure.jpg",
+      width: 400,
+      height: 300,
+    }] }));
+
+    const result = await runVisualSourceDiscovery(target.db, {
+      placeIds: [target.id], now, adapter: { search: vi.fn() }, provider: "KAKAO", kakaoStrategy: "kakao-image", kakaoImageSearch,
+    });
+
+    expect(kakaoImageSearch).toHaveBeenCalledWith({ query: "빵빵식육식당 광주광역시 북구 청계로 48" });
+    const row = result.results[0];
+    expect(row.status).toBe("NO_MATCH");
+    expect(row.imageCandidates).toHaveLength(1);
+    expect(row.imageCandidates?.[0]).toMatchObject({ docUrl: "https://example.tistory.com/42", imageUrl: "https://img.example.com/food.jpg", width: 800 });
+    expect(row.scanDiagnostics).toMatchObject({ providerResults: 2 });
+    expect(result.kakaoBlogCalls).toBe(1);
+  });
+
   it("uses a bounded Kakao vclip result and canonicalizes YouTube watch links", async () => {
     const target = await fixture();
     const kakaoVclipSearch = vi.fn(async () => ({ documents: [{
