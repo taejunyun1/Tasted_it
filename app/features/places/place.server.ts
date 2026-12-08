@@ -11,6 +11,7 @@ import {
   placeLivenessStates,
   placeHoursObservations,
   placeParkingObservations,
+  placePhoneObservations,
   placeOperatingHours,
   placeSlugRedirects,
   places,
@@ -27,7 +28,7 @@ import type {
 import { publicVenueVisibilityCondition } from "./public-venue-visibility.server";
 import { attachTempCatalog } from "../temp-catalog/temp-catalog.server";
 import { PUBLIC_PLACE_PAGE_SIZE } from "./public-place-pagination";
-import { informationDate, publicObservedHours, publicObservedParking, publicOperatingDays } from "./public-information";
+import { informationDate, publicObservedHours, publicObservedParking, publicObservedPhone, publicOperatingDays } from "./public-information";
 import { reviewedPlacePhotoOriginal } from "../poi-media/photo-original-sources";
 
 interface UpsertPlaceInput {
@@ -482,7 +483,7 @@ export async function getPlaceBySlug(
       statusText: "PLACE_NOT_FOUND",
     });
   }
-  const [[withRating], hours, observations, parkingObservations] = await Promise.all([
+  const [[withRating], hours, observations, parkingObservations, phoneObservations] = await Promise.all([
     attachLatestNonStaleRatingSnapshots(db, [place]),
     db.select({ weekday: placeOperatingHours.weekday, opensAt: placeOperatingHours.opensAt, closesAt: placeOperatingHours.closesAt, isClosed: placeOperatingHours.isClosed, lastVerifiedAt: placeOperatingHours.lastVerifiedAt })
       .from(placeOperatingHours).where(eq(placeOperatingHours.placeId, place.id)),
@@ -490,9 +491,11 @@ export async function getPlaceBySlug(
       .from(placeHoursObservations).where(eq(placeHoursObservations.placeId, place.id)),
     db.select({ availability: placeParkingObservations.availability, sourcePublisher: placeParkingObservations.sourcePublisher, sourceUrl: placeParkingObservations.sourceUrl, sourcePublishedAt: placeParkingObservations.sourcePublishedAt })
       .from(placeParkingObservations).where(eq(placeParkingObservations.placeId, place.id)),
+    db.select({ phone: placePhoneObservations.phone, sourcePublisher: placePhoneObservations.sourcePublisher, sourceUrl: placePhoneObservations.sourceUrl, sourcePublishedAt: placePhoneObservations.sourcePublishedAt })
+      .from(placePhoneObservations).where(eq(placePhoneObservations.placeId, place.id)),
   ]);
   const operatingHours = publicOperatingDays(hours);
-  return { ...withRating, operatingHours, observedHours: operatingHours.length ? undefined : (publicObservedHours(observations) ?? undefined), observedParking: place.parkingSummary?.trim() ? undefined : (publicObservedParking(parkingObservations) ?? undefined) };
+  return { ...withRating, operatingHours, observedHours: operatingHours.length ? undefined : (publicObservedHours(observations) ?? undefined), observedParking: place.parkingSummary?.trim() ? undefined : (publicObservedParking(parkingObservations) ?? undefined), observedPhone: place.phone?.trim() ? undefined : (publicObservedPhone(phoneObservations) ?? undefined) };
 }
 
 export async function resolvePlaceSlugRedirect(

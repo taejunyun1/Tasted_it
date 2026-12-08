@@ -542,6 +542,26 @@ export const placeParkingObservations = sqliteTable(
   ],
 );
 
+/** Source-attributed phone observations: what a named external source published as the venue phone, with provenance. Never a confirmation. */
+export const placePhoneObservations = sqliteTable(
+  "place_phone_observations",
+  {
+    id: text("id").primaryKey(),
+    placeId: text("place_id").notNull().references(() => places.id, { onDelete: "cascade" }),
+    phone: text("phone").notNull(),
+    sourcePublisher: text("source_publisher").notNull(),
+    sourceUrl: text("source_url").notNull(),
+    sourceQuote: text("source_quote").notNull(),
+    sourcePublishedAt: text("source_published_at"),
+    observedAt: text("observed_at").notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    index("place_phone_observations_place_idx").on(table.placeId),
+    uniqueIndex("place_phone_observations_place_source_uidx").on(table.placeId, table.sourceUrl),
+  ],
+);
+
 /** Administrator-confirmed hours only. Missing rows deliberately mean UNKNOWN. */
 export const placeOperatingHours = sqliteTable(
   "place_operating_hours",
