@@ -18,7 +18,7 @@ const payloadSchema = z.object({
   resolvePhoto: z.boolean().default(false),
 }).strict();
 
-type GooglePlacesProbeEnv = {
+type GooglePlacesProbeEnv = Pick<Env, "DB"> & {
   GOOGLE_PLACES_API_KEY?: string;
   INTERNAL_OPS_TOKEN?: string;
 };

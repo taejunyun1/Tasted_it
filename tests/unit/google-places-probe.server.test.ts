@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { handleGooglePlacesProbeRequest, GOOGLE_PLACES_PROBE_PATH } from "../../app/features/operations/google-places-probe.server";
 import { INTERNAL_OPS_TOKEN_HEADER } from "../../app/features/operations/intake-naver-verification.server";
 
-const env = { INTERNAL_OPS_TOKEN: "token", GOOGLE_PLACES_API_KEY: "key" };
+const env = { DB: {} as unknown as D1Database, INTERNAL_OPS_TOKEN: "token", GOOGLE_PLACES_API_KEY: "key" };
 
 function post(body: unknown, token = "token") {
   return new Request(`https://example.com${GOOGLE_PLACES_PROBE_PATH}`, {
