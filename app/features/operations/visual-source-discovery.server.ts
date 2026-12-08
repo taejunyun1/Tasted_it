@@ -100,6 +100,7 @@ export type VisualSourceDiscoveryItem = {
   kakaoPlaceId: string | null;
   reviewCandidates: VisualSourceReviewCandidate[];
   blogCandidates?: VisualSourceBlogCandidate[];
+  scanDiagnostics?: { providerResults: number; resultHosts: string[]; resultSample: { title: string; link: string }[] } | null;
 };
 
 export type VisualSourceBlogCandidate = {
@@ -364,6 +365,12 @@ function canonicalVisualBlogPostUrl(value: string, allowGeneralBlogHosts: boolea
     if (host === "youtu.be" && /^\/[a-zA-Z0-9_-]{6,20}$/.test(url.pathname)) {
       return `https://www.youtube.com/watch?v=${url.pathname.slice(1)}`;
     }
+    if (host === "tv.kakao.com" || host === "tv.naver.com" || host === "video.naver.com" || host === "m.tv.naver.com") {
+      if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+      url.protocol = "https:";
+      url.hash = "";
+      return url.toString();
+    }
     const allowed = host === "brunch.co.kr"
       || host === "blog.daum.net"
       || host === "m.blog.daum.net"
@@ -576,6 +583,11 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
         });
         item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
         item.blogCandidates = matched.blogCandidates;
+        item.scanDiagnostics = {
+          providerResults: candidates.length,
+          resultHosts: [...new Set(candidates.slice(0, 10).map((c) => { try { return new URL(c.link).hostname.toLowerCase(); } catch { return "invalid"; } }))].slice(0, 6),
+          resultSample: candidates.slice(0, 3).map((c) => ({ title: c.title.slice(0, 80), link: c.link.slice(0, 120) })),
+        };
         if (matched.candidate) {
           item.naverName = matched.candidate.candidate.title;
           item.naverAddress = null;
