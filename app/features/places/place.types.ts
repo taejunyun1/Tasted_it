@@ -63,6 +63,7 @@ export interface PlaceDetail extends PlaceSummary {
   informationVerifiedOn?: string | null;
   operatingHours?: import("./public-information").PublicOperatingDay[];
   observedHours?: import("./public-information").PublicObservedHours;
+  observedParking?: import("./public-information").PublicObservedParking;
 }
 
 export interface PlaceFilters {

@@ -522,6 +522,26 @@ export const placeHoursObservations = sqliteTable(
   ],
 );
 
+/** Source-attributed parking observations: what a named external source published about venue parking, kept separate from any confirmed parking information. */
+export const placeParkingObservations = sqliteTable(
+  "place_parking_observations",
+  {
+    id: text("id").primaryKey(),
+    placeId: text("place_id").notNull().references(() => places.id, { onDelete: "cascade" }),
+    availability: text("availability").notNull(),
+    sourcePublisher: text("source_publisher").notNull(),
+    sourceUrl: text("source_url").notNull(),
+    sourceQuote: text("source_quote").notNull(),
+    sourcePublishedAt: text("source_published_at"),
+    observedAt: text("observed_at").notNull(),
+    ...timestamps,
+  },
+  (table) => [
+    index("place_parking_observations_place_idx").on(table.placeId),
+    uniqueIndex("place_parking_observations_place_source_uidx").on(table.placeId, table.sourceUrl),
+  ],
+);
+
 /** Administrator-confirmed hours only. Missing rows deliberately mean UNKNOWN. */
 export const placeOperatingHours = sqliteTable(
   "place_operating_hours",
