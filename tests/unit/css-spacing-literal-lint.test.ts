@@ -27,6 +27,7 @@ const MIGRATED_AREAS: Array<{ name: string; selector: RegExp }> = [
     name: "place list and place detail",
     selector: /\.(?:discovery-|place-(?:card|grid|copy|image|reason|information|sources|relay-index|public-reviewers)|rating-(?:badge|breakdown)|public-rating-|flavor-print|vote-|reaction-|negative-reason-|review-photo-gallery|detail-|directions|back-link|error-page)/,
   },
+  { name: "course recommendation and member pages", selector: /\.(?:course-|member-)/ },
 ];
 
 const SPACING_PROP = /^(?:padding|margin)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?$|^(?:row-|column-)?gap$/;
