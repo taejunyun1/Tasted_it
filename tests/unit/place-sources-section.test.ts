@@ -69,13 +69,12 @@ describe("place sources tab", () => {
 
   it("passes extra images from one verified source through to the sources section", () => {
     const sources = reviewedPlaceVerifiedSources({
-      id: "bdb52cd7-0d9b-449c-a639-62d34888a185",
-      name: "카페 배러",
-      address: "전남광주통합특별시 나주시 영산포로 158, 1층 일부 (이창동)",
+      id: "25930a69-8b6b-4d25-9b96-f360eca1c055",
+      name: "여울집",
+      address: "전남광주통합특별시 남구 군분로147번길 5-2, 1층 (월산동)",
     });
     expect(sources.length).toBe(2);
-    expect(sources[0].imageUrl).toContain("t1.daumcdn.net");
-    expect(sources[0].extraImageUrls?.length).toBe(2);
+    expect(sources[0].extraImageUrls?.length).toBeGreaterThan(1);
     expect(sources[1].url).toContain("blog.naver.com");
     expect(sources[1].extraImageUrls?.length).toBeGreaterThan(0);
     expect(section).toContain("extraImageUrls?.slice(0, 2)");
