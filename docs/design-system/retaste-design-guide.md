@@ -22,8 +22,16 @@
 | 브랜드 강조 | `--color-accent` | `#2d674d` | 링크, 선택, 정보 배지 |
 | 신호색 | `--color-signal` | `#e7ff55` | 대표 선택, 핵심 CTA |
 | 경계선 | `--color-line` | `#c8cdc2` | 카드와 섹션 구분 |
+| 보조 잉크 | `--color-ink-muted` | `#526056` | 어드민·디자인 시스템 보조 문구 |
+| 옅은 잉크 | `--color-ink-subtle` | `#667068` | 사용자 화면 메타 정보 |
 
 위험, 성공, 경고의 의미색은 기존 기능 색을 유지한다. 신호색을 오류나 경고 의미로 사용하지 않는다.
+
+### 토큰 계층
+
+- 원시 팔레트 `--atlas-*`와 시맨틱 토큰은 모두 `app/styles/design-system.css`에서만 정의한다.
+- `app/app.css`의 `--bg`, `--text`, `--muted`, `--border`, `--accent`, `--signal`은 시맨틱 토큰을 가리키는 레거시 별칭(alias)이다. 새 코드에서는 쓰지 않는다.
+- 새 코드는 시맨틱 토큰(`--surface-*`, `--color-*`)을 쓰고, 반투명 변형은 `color-mix(in srgb,var(--color-accent) 35%,transparent)`처럼 토큰에서 만든다.
 
 ### 글꼴
 

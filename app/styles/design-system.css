@@ -1,4 +1,15 @@
 :root{
+  /* Atlas palette: raw theme values. New code reads the semantic tokens below; legacy aliases live in app.css. */
+  --atlas-paper:#f3f4ed;
+  --atlas-paper-deep:#e8eadf;
+  --atlas-ink:#17221c;
+  --atlas-ink-soft:#667068;
+  --atlas-forest:#2d674d;
+  --atlas-forest-soft:#dfe9df;
+  --atlas-tangerine:#e86436;
+  --atlas-plum:#684258;
+  --atlas-line:#c8cdc2;
+  --atlas-lime:#e7ff55;
   --layout-max:1280px;
   --layout-gutter:20px;
   --layout-gutter-mobile:14px;
@@ -24,14 +35,15 @@
   --control-height-compact:36px;
   --font-size-label:.75rem;
   --line-height-body:1.6;
-  --surface-page:var(--atlas-paper,#f3f4ed);
+  --surface-page:var(--atlas-paper);
   --surface-card:#fff;
-  --surface-soft:var(--atlas-forest-soft,#dfe9df);
-  --color-ink:var(--atlas-ink,#17221c);
+  --surface-soft:var(--atlas-forest-soft);
+  --color-ink:var(--atlas-ink);
   --color-ink-muted:#526056;
-  --color-accent:var(--atlas-forest,#2d674d);
-  --color-signal:var(--signal,#e7ff55);
-  --color-line:var(--atlas-line,#c8cdc2);
+  --color-ink-subtle:var(--atlas-ink-soft);
+  --color-accent:var(--atlas-forest);
+  --color-signal:var(--atlas-lime);
+  --color-line:var(--atlas-line);
 }
 
 @media(max-width:760px){
