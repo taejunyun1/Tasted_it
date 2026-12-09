@@ -77,6 +77,8 @@
 
 사용자 화면의 주요 섹션 간격은 `--space-20`, 모바일은 `--space-14`를 사용한다. 어드민의 주요 섹션 간격은 `--space-12`를 기준으로 한다.
 
+`tests/unit/css-spacing-literal-lint.test.ts`가 `app/` CSS의 간격(`padding`·`margin`·`gap` 계열)과 `border-radius` px 직접 사용을 막는다. 기존 사용처는 `tests/unit/fixtures/spacing-literal-baseline.json`에 동결돼 있고 줄어들기만 한다. 같은 테스트는 `--space-*`·`--radius-*`를 `design-system.css`의 `:root`에서 한 번만 정의하도록 강제한다. 이주는 값이 같은 토큰으로만 바꾸는 무변화 치환을 먼저 하고, 스케일 밖 값을 가까운 토큰으로 옮기는 스냅은 영역별로 화면 변화를 확인한 뒤 따로 한다. radius는 역할이 분명한 `999px`→`--radius-pill`만 값으로 치환하고, 12·20·28px은 요소 역할을 보고 정한다.
+
 ## 4. 컴포넌트 규칙
 
 ### 카드와 패널
