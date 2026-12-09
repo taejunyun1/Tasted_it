@@ -1,0 +1,82 @@
+[
+ {
+  "vp": "desktop",
+  "path": "/places",
+  "status": 200,
+  "id": "place-query",
+  "placeholder": "장소 이름이나 주소 검색",
+  "fg": "#89928d",
+  "bg": "#ffffff",
+  "ratio": 3.2
+ },
+ {
+  "vp": "desktop",
+  "path": "/maps/bar",
+  "status": 200,
+  "id": "q",
+  "placeholder": "동명동, 라멘…",
+  "fg": "#858b84",
+  "bg": "#f3f4ed",
+  "ratio": 3.16
+ },
+ {
+  "vp": "desktop",
+  "path": "/corrections/new",
+  "status": 200,
+  "id": "",
+  "placeholder": "상호명 또는 주소로 검색",
+  "fg": "#898e8a",
+  "bg": "#fafbf8",
+  "ratio": 3.21
+ },
+ {
+  "vp": "desktop",
+  "path": "/corrections/new",
+  "status": 200,
+  "id": "relation",
+  "placeholder": "업주, 직원, 방문자",
+  "fg": "#8b908d",
+  "bg": "#ffffff",
+  "ratio": 3.24
+ },
+ {
+  "vp": "mobile",
+  "path": "/places",
+  "status": 200,
+  "id": "place-query",
+  "placeholder": "장소 이름이나 주소 검색",
+  "fg": "#89928d",
+  "bg": "#ffffff",
+  "ratio": 3.2
+ },
+ {
+  "vp": "mobile",
+  "path": "/maps/bar",
+  "status": 200,
+  "id": "q",
+  "placeholder": "동명동, 라멘…",
+  "fg": "#858b84",
+  "bg": "#f3f4ed",
+  "ratio": 3.16
+ },
+ {
+  "vp": "mobile",
+  "path": "/corrections/new",
+  "status": 200,
+  "id": "",
+  "placeholder": "상호명 또는 주소로 검색",
+  "fg": "#898e8a",
+  "bg": "#fafbf8",
+  "ratio": 3.21
+ },
+ {
+  "vp": "mobile",
+  "path": "/corrections/new",
+  "status": 200,
+  "id": "relation",
+  "placeholder": "업주, 직원, 방문자",
+  "fg": "#8b908d",
+  "bg": "#ffffff",
+  "ratio": 3.24
+ }
+]

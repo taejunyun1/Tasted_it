@@ -54,6 +54,9 @@
   }
 }
 
+/* Tailwind preflight mixes placeholders at 50% currentColor (about 3.2:1). Keep hint text at WCAG AA. */
+::placeholder{color:var(--color-ink-subtle)}
+
 /* Candidate evidence workbench */
 .candidate-workbench__header{
   border-bottom:1px solid var(--color-line);

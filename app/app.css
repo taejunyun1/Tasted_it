@@ -89,7 +89,6 @@ body{background:var(--atlas-paper)}
 .map-search-row{padding:14px 16px;gap:7px;background:var(--atlas-paper);border-bottom-color:var(--atlas-line)}
 .map-search-row form{border-color:var(--atlas-ink);background:#fbfcf8}
 .map-search-row input{padding:12px 13px;color:var(--atlas-ink)}
-.map-search-row input::placeholder{color:#7b837d}
 .map-search-row form button{background:var(--atlas-ink);font-weight:700}
 .map-locate{border-color:var(--atlas-ink);background:transparent;color:var(--atlas-ink);font-weight:700}
 .map-locate:hover{background:var(--atlas-paper-deep)}
