@@ -86,6 +86,7 @@ describe("design token SSOT", () => {
   it("keeps the atlas palette and semantic tokens in design-system.css", () => {
     expect([...appRoot.keys()].filter((name) => name.startsWith("--atlas-"))).toEqual([]);
     expect([...designRoot.keys()].filter((name) => name.startsWith("--atlas-")).length).toBeGreaterThan(0);
+    expect(Object.keys(LEGACY_COLOR_ALIASES).filter((legacy) => designRoot.has(legacy))).toEqual([]);
   });
 
   it("never lets a semantic token depend on a legacy alias", () => {
