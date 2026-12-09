@@ -17,7 +17,7 @@
 
 | 상태 | 변경과 영향 | 근거 |
 | --- | --- | --- |
-| Ready | 2026-12-09 헤더·홈 큐레이션·지도·시트 영역에서 토큰과 값이 같은 간격·pill radius px 47개를 `var(--space-*)`·`var(--radius-pill)`로 바꿨다(42개 선언, 화면 변화 0). 간격·radius px 리터럴 래칫 린트(기준선 1,304건→1,257건)와 토큰 재정의 금지 검사를 추가했다. 토큰 치환 CSS가 원본과 값이 같음을 문자열로 증명했고, 로컬 24화면 계산 스타일·픽셀 차이 0. | 이번 PR · [증거](./evidence/spacing-tokens-home-20261209/README.md) |
+| Ready | 2026-12-09 헤더·홈 큐레이션·지도·시트 영역에서 토큰과 값이 같은 간격·pill radius px 47개를 `var(--space-*)`·`var(--radius-pill)`로 바꿨다(42개 선언, 화면 변화 0). 간격·radius px 리터럴 래칫 린트(기준선 1,304건→1,257건)와 토큰 재정의 금지 검사를 추가했다. 토큰 치환 CSS가 원본과 값이 같음을 문자열로 증명했고, 로컬 24화면 계산 스타일·픽셀 차이 0. | [PR #753](https://github.com/taejunyun1/Tasted_it/pull/753) · [증거](./evidence/spacing-tokens-home-20261209/README.md) |
 | Merged | 2026-12-09 해시 파일명 `/assets/*`에 `public, max-age=31536000, immutable`을 `public/_headers`로 적용했다(기존 max-age=0 재검증). 정적 자산 응답에만 적용, favicon·SSR 불변, 테스트로 `/assets/` 해시 전용 고정. | [PR #751](https://github.com/taejunyun1/Tasted_it/pull/751) · `dc25774` |
 | Merged | 2026-12-09 검색 placeholder 대비를 AA로 보정했다. Tailwind preflight 50% currentColor(약 3.2:1)를 전역 `::placeholder` → `--color-ink-subtle`로 덮고 지도 패널 하드코딩 색 제거. 공개 입력 4곳 4.65–5.14:1, 배포 후 라이브 4곳 AA, designsrc audit fail 0. | [PR #750](https://github.com/taejunyun1/Tasted_it/pull/750) · `9cbb849` · [증거](./evidence/placeholder-contrast-20261209/README.md) |
 | Merged | 2026-12-09 서체 CDN을 제거하고 SUIT 2.0.5·IBM Plex Mono 500/600을 셀프호스트했다. 원인: `sunn-us/SUIT` 계정 제3자 재등록(repojacking)과 no-CDN 제약 위반. sha256 manifest 테스트, CSP 축소, 8화면 픽셀 차이 0, designsrc audit fail 206→14. 배포 후 라이브 외부 서체 요청 0. | [PR #749](https://github.com/taejunyun1/Tasted_it/pull/749) · `fa62b97` · [증거](./evidence/self-hosted-fonts-20261209/README.md) |
