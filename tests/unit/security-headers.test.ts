@@ -10,13 +10,13 @@ describe("applySecurityHeaders", () => {
     expect(headers.get("Referrer-Policy")).toBe(SECURITY_HEADERS["Referrer-Policy"]);
   });
 
-  it("sends CSP, HSTS, and geolocation Permissions-Policy for existing fonts and NAVER Maps", () => {
+  it("sends CSP, HSTS, and geolocation Permissions-Policy for self-hosted fonts and NAVER Maps", () => {
     const headers = applySecurityHeaders(new Headers());
     const csp = headers.get("Content-Security-Policy");
     expect(csp).toBe(CONTENT_SECURITY_POLICY);
-    expect(csp).toContain("https://cdn.jsdelivr.net");
-    expect(csp).toContain("https://fonts.googleapis.com");
-    expect(csp).toContain("https://fonts.gstatic.com");
+    expect(csp).not.toContain("https://cdn.jsdelivr.net");
+    expect(csp).not.toContain("https://fonts.googleapis.com");
+    expect(csp).not.toContain("https://fonts.gstatic.com");
     expect(csp).toContain("https://oapi.map.naver.com");
     expect(csp).toContain("https://*.pstatic.net");
     expect(csp).toMatch(/script-src[^;]*https:\/\/\*\.pstatic\.net/);

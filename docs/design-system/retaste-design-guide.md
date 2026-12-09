@@ -37,6 +37,7 @@
 ### 글꼴
 
 - 제목과 본문: `SUIT`, `Pretendard`, `Apple SD Gothic Neo`, `Noto Sans KR`, system sans-serif 순서
+- 서체 파일은 `app/styles/fonts/`에 셀프호스트한다(SUIT 400–900, IBM Plex Mono 500·600). 출처·버전·sha256은 `app/styles/fonts/manifest.json`에 있고 외부 CDN에서 불러오지 않는다. `Pretendard`·`Noto Sans KR`은 사용자 기기에 설치된 경우에만 쓰이는 fallback 이름이다.
 - 영문 eyebrow, 수치, 상태 코드: `IBM Plex Mono`
 - 큰 제목은 굵기 900, 본문은 400~600을 기본으로 한다.
 - 한글 제목의 자간은 촘촘하게 쓰되 본문에는 과한 음수 자간을 적용하지 않는다.
