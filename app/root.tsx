@@ -11,17 +11,12 @@ import { PlaceSearchError } from "./components/places/PlaceSearchError";
 import { CourseSearchError } from "./components/courses/CourseSearchError";
 import { keepMapShell } from "./features/maps/map-read-recovery";
 import { mapViewerKey } from "./features/maps/map-viewer-key.server";
+import "./styles/fonts.css";
 import "./app.css";
 import "./styles/design-system.css";
 
 export const shouldRevalidate: ShouldRevalidateFunction = (input) => keepMapShell(input) ? false : input.defaultShouldRevalidate;
 
-export const links: Route.LinksFunction = () => [
-  { rel: "stylesheet", href: "https://cdn.jsdelivr.net/gh/sunn-us/SUIT/fonts/static/woff2/SUIT.css" },
-  { rel: "preconnect", href: "https://fonts.googleapis.com" },
-  { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-  { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Noto+Sans+KR:wght@400;500;600&display=swap" },
-];
 export async function loader({ request }: Route.LoaderArgs) {
   const user = await getOptionalUser(request);
   const studentWorkspaceEnabled = env.STUDENT_WORKSPACE_ENABLED === "true";

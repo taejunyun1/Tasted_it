@@ -1,0 +1,37 @@
+{
+  "suit": {
+    "family": "SUIT",
+    "version": "2.0.5",
+    "license": "OFL-1.1",
+    "licenseFile": "suit/LICENSE.txt",
+    "source": "https://github.com/sun-typeface/SUIT/tree/v2.0.5/fonts/static/woff2",
+    "note": "Byte-identical to the files previously loaded from cdn.jsdelivr.net/gh/sunn-us/SUIT@2.0.5. The sunn-us GitHub account was re-registered by a third party in 2025-09; do not load from it.",
+    "files": {
+      "suit/SUIT-Regular.woff2": "7a1971b4e54d6d797f105f2d8ad2fc5f5d6fd532195f582d74f4403177e83185",
+      "suit/SUIT-Medium.woff2": "8b69b1832781a1d08867c11979cb01023f7ade30e19cb9e0b8f93588964223f8",
+      "suit/SUIT-SemiBold.woff2": "a0ea79e549e2ef42930d16c9c5b40600132a7f3661fe0e26a84a20c2c8d182a0",
+      "suit/SUIT-Bold.woff2": "044e7df5d44e38ea371e9d808165fdec8d05257589bdad21da8f3b79ad4000de",
+      "suit/SUIT-ExtraBold.woff2": "a48987d6336e253c148243fd7b5ed3e4d86d812b3c87e600dd325059f8c31f42",
+      "suit/SUIT-Heavy.woff2": "cfba840e912b94b72d6c7ea371036ead7944c31f78651318a7efe88e4de629dc"
+    }
+  },
+  "ibmPlexMono": {
+    "family": "IBM Plex Mono",
+    "version": "@ibm/plex-mono@2.5.0",
+    "license": "OFL-1.1",
+    "licenseFile": "ibm-plex-mono/LICENSE.txt",
+    "source": "https://github.com/IBM/plex/tree/%40ibm/plex-mono%402.5.0/packages/plex-mono/fonts/split/woff2",
+    "files": {
+      "ibm-plex-mono/IBMPlexMono-Medium-Cyrillic.woff2": "b7b352381265d31cc4845ca9d6321b869ae5913c4504bf61aed30baedab77a27",
+      "ibm-plex-mono/IBMPlexMono-Medium-Latin1.woff2": "41201b658a328b9d00368215c2f1102770f80b15952ab82631e4006255e6365d",
+      "ibm-plex-mono/IBMPlexMono-Medium-Latin2.woff2": "86208dbe8e00256a77bc3edd09aa6a584b0da393caa1fb200d44eac1d578512c",
+      "ibm-plex-mono/IBMPlexMono-Medium-Latin3.woff2": "a90d0ca2314298c0bc32791af9996e2ea2a0c541fee8fbde9601d82556c87d45",
+      "ibm-plex-mono/IBMPlexMono-Medium-Pi.woff2": "92bd18415e8c43a2569f615e4e84a94b1b1c4e0377ba9d8f4d894bbf6ffcc39d",
+      "ibm-plex-mono/IBMPlexMono-SemiBold-Cyrillic.woff2": "52159d6f3dd7f498f4d3574502d5ef821c0b4cec08c809822dfb2f424efd48e8",
+      "ibm-plex-mono/IBMPlexMono-SemiBold-Latin1.woff2": "b7acd05041ab65f3b7039e218ddd893065e11a07e85ea85019473152a51b6b7d",
+      "ibm-plex-mono/IBMPlexMono-SemiBold-Latin2.woff2": "68730f933dc5bbd8b011abaf59fdc151bd1eeb8461979aafa84c14c33f5869d2",
+      "ibm-plex-mono/IBMPlexMono-SemiBold-Latin3.woff2": "96389e2f2e73a872859cd9b62e4fd1a86883af5a45a7ee44a81690f66ff7a1f5",
+      "ibm-plex-mono/IBMPlexMono-SemiBold-Pi.woff2": "1637166246d386507b1351d59ddda93b732f781d06c0a6574e486104a00897b1"
+    }
+  }
+}

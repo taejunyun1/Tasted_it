@@ -1,0 +1,234 @@
+{
+ "home-desktop": {
+  "before": {
+   "fontHosts": [
+    "cdn.jsdelivr.net",
+    "fonts.gstatic.com"
+   ],
+   "faces": [
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 700",
+    "SUIT 800"
+   ]
+  },
+  "after": {
+   "fontHosts": [
+    "(app origin)"
+   ],
+   "faces": [
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 700",
+    "SUIT 800"
+   ]
+  }
+ },
+ "places-desktop": {
+  "before": {
+   "fontHosts": [
+    "cdn.jsdelivr.net",
+    "fonts.gstatic.com"
+   ],
+   "faces": [
+    "IBM Plex Mono 500",
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 800",
+    "SUIT 900"
+   ]
+  },
+  "after": {
+   "fontHosts": [
+    "(app origin)"
+   ],
+   "faces": [
+    "IBM Plex Mono 500",
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 800",
+    "SUIT 900"
+   ]
+  }
+ },
+ "map-category-desktop": {
+  "before": {
+   "fontHosts": [
+    "cdn.jsdelivr.net",
+    "fonts.gstatic.com"
+   ],
+   "faces": [
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 800"
+   ]
+  },
+  "after": {
+   "fontHosts": [
+    "(app origin)"
+   ],
+   "faces": [
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 800"
+   ]
+  }
+ },
+ "place-detail-desktop": {
+  "before": {
+   "fontHosts": [
+    "cdn.jsdelivr.net",
+    "fonts.gstatic.com"
+   ],
+   "faces": [
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 700",
+    "SUIT 800"
+   ]
+  },
+  "after": {
+   "fontHosts": [
+    "(app origin)"
+   ],
+   "faces": [
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 700",
+    "SUIT 800"
+   ]
+  }
+ },
+ "home-mobile": {
+  "before": {
+   "fontHosts": [
+    "cdn.jsdelivr.net",
+    "fonts.gstatic.com"
+   ],
+   "faces": [
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 700",
+    "SUIT 800"
+   ]
+  },
+  "after": {
+   "fontHosts": [
+    "(app origin)"
+   ],
+   "faces": [
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 700",
+    "SUIT 800"
+   ]
+  }
+ },
+ "places-mobile": {
+  "before": {
+   "fontHosts": [
+    "cdn.jsdelivr.net",
+    "fonts.gstatic.com"
+   ],
+   "faces": [
+    "IBM Plex Mono 500",
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 800",
+    "SUIT 900"
+   ]
+  },
+  "after": {
+   "fontHosts": [
+    "(app origin)"
+   ],
+   "faces": [
+    "IBM Plex Mono 500",
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 800",
+    "SUIT 900"
+   ]
+  }
+ },
+ "map-category-mobile": {
+  "before": {
+   "fontHosts": [
+    "cdn.jsdelivr.net",
+    "fonts.gstatic.com"
+   ],
+   "faces": [
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 800"
+   ]
+  },
+  "after": {
+   "fontHosts": [
+    "(app origin)"
+   ],
+   "faces": [
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 800"
+   ]
+  }
+ },
+ "place-detail-mobile": {
+  "before": {
+   "fontHosts": [
+    "cdn.jsdelivr.net",
+    "fonts.gstatic.com"
+   ],
+   "faces": [
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 700",
+    "SUIT 800"
+   ]
+  },
+  "after": {
+   "fontHosts": [
+    "(app origin)"
+   ],
+   "faces": [
+    "IBM Plex Mono 600",
+    "SUIT 400",
+    "SUIT 500",
+    "SUIT 600",
+    "SUIT 700",
+    "SUIT 800"
+   ]
+  }
+ }
+}
