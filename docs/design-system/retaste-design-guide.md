@@ -79,6 +79,8 @@
 
 `tests/unit/css-spacing-literal-lint.test.ts`가 `app/` CSS의 간격(`padding`·`margin`·`gap` 계열)과 `border-radius` px 직접 사용을 막는다. 기존 사용처는 `tests/unit/fixtures/spacing-literal-baseline.json`에 동결돼 있고 줄어들기만 한다. 같은 테스트는 `--space-*`·`--radius-*`를 `design-system.css`의 `:root`에서 한 번만 정의하도록 강제한다. 이주는 값이 같은 토큰으로만 바꾸는 무변화 치환을 먼저 하고, 스케일 밖 값을 가까운 토큰으로 옮기는 스냅은 영역별로 화면 변화를 확인한 뒤 따로 한다. radius는 역할이 분명한 `999px`→`--radius-pill`만 값으로 치환하고, 12·20·28px은 요소 역할을 보고 정한다.
 
+무변화 치환은 2026-12-10에 모든 화면에서 끝났다. 이제 같은 테스트는 어느 선택자에서든 토큰과 값이 같은 px 리터럴을 허용하지 않는다. 남은 리터럴은 스케일 밖 값이나 음수, 역할을 정하지 않은 radius이고, 스냅 단계에서 줄인다.
+
 ## 4. 컴포넌트 규칙
 
 ### 카드와 패널

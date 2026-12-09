@@ -20,15 +20,10 @@ const SPACE_TOKENS: Record<number, string> = {
 const RADIUS_TOKENS: Record<number, string> = { 999: "--radius-pill" };
 
 // Screen areas whose value-equal literals have been swapped for tokens. A declaration whose px values
-// all sit on the token scale may no longer appear in these areas.
-const MIGRATED_AREAS: Array<{ name: string; selector: RegExp }> = [
-  { name: "header, home curation, map and sheets", selector: /\.(?:site-|app-toast|home-|map-|place-detail-sheet|skip-)/ },
-  {
-    name: "place list and place detail",
-    selector: /\.(?:discovery-|place-(?:card|grid|copy|image|reason|information|sources|relay-index|public-reviewers)|rating-(?:badge|breakdown)|public-rating-|flavor-print|vote-|reaction-|negative-reason-|review-photo-gallery|detail-|directions|back-link|error-page)/,
-  },
-  { name: "course recommendation and member pages", selector: /\.(?:course-|member-)/ },
-];
+// all sit on the token scale may no longer appear in these areas. The swap went area by area (header and
+// map, places, course and member, then reviewer, admin and the shared rest); every area is now migrated,
+// so the check covers every selector.
+const MIGRATED_AREAS: Array<{ name: string; selector: RegExp }> = [{ name: "all screens", selector: /./ }];
 
 const SPACING_PROP = /^(?:padding|margin)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?$|^(?:row-|column-)?gap$/;
 const RADIUS_PROP = /^border(?:-(?:top|bottom|start|end)-(?:left|right|start|end))?-radius$/;
