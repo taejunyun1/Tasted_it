@@ -1613,6 +1613,34 @@ const REVIEWED_SOURCES: readonly ReviewedSource[] = [
   { id: "195efab9-e328-4cc2-a8f3-25cd4c1db374", name: "홍용각", address: "전남광주통합특별시 북구 군왕로 188, 1층 (두암동)", publisher: "네이버 블로그 · starpaek04", url: "https://m.blog.naver.com/starpaek04/224337457364", imageUrl: "https://img1.kakaocdn.net/cthumb/local/C800x400.q50/?fname=https%3A%2F%2Fblogthumb.pstatic.net%2FMjAyNjA3MDVfMjk4%2FMDAxNzgzMjYwMzI4NTA2.6bILL3ArjltB9RCA8NaLvWnn6V7zGvDggD39Wfvfeykg.HePpEnZSvjFU0WYoDZXOq1RyEtBUdIDuEPb37vUeXFQg.JPEG%2FDSC05567.JPG%3Ftype%3Dw2" },
   { id: "573eeca0-7c79-4cae-8fd7-5388d6ce4e15", name: "소뭇한상", address: "전남광주통합특별시 여수시 신기남1길 16-9, 1층 (신기동)", publisher: "네이버 블로그 · yosupia", url: "https://m.blog.naver.com/yosupia/224303924034", imageUrl: "https://img1.kakaocdn.net/cthumb/local/C800x400.q50/?fname=https%3A%2F%2Fblogthumb.pstatic.net%2FMjAyNjA2MDJfMjk3%2FMDAxNzgwMzgwMTEwMzEz.NIpqAJg3PRtQkMraEfZ_WtwoH1J-WyUeOew49Y0-Sxsg.Vlh2gBZXNLlZllVxA7Dr0dLY_Sf97CVO1c9TDyBBYgYg.JPEG%2F900_20260602_132453.jpg%3Ftype%3Dw2" },
   { id: "825e375b-0858-4b99-936e-b58fc468eb72", name: "삼손짬뽕", address: "전남광주통합특별시 화순군 능주면 죽수길 99, 왼쪽호", publisher: "네이버 블로그 · wlwpf11", url: "https://m.blog.naver.com/wlwpf11/224247638707", imageUrl: "https://img1.kakaocdn.net/cthumb/local/C800x400.q50/?fname=https%3A%2F%2Fblogthumb.pstatic.net%2FMjAyNjA0MDlfMjAx%2FMDAxNzc1NzI2NzU0OTgy.4X0T2gDt-g-mJqVBDUOm8rVgO-HxaYSjgdcVio-btiMg.Vllsn4SYJqoXFRW25nVxQj7bEJlD8thugMkicT9tKr4g.JPEG%2F900%25A3%25DF1775726754719.jpg%3Ftype%3Dw2" },
+  {
+    id: "ca76c643-d621-49f9-9047-f072850f2efc", name: "줄벼락", address: "전남광주통합특별시 북구 서하로455번길 14, 1층 (각화동)",
+    publisher: "YouTube · 광주맛집주노",
+    url: "https://www.youtube.com/watch?v=wE5thIdTFlE",
+    mediaKind: "video",
+    embed: { provider: "youtube", url: "https://www.youtube-nocookie.com/embed/wE5thIdTFlE" },
+  },
+  {
+    id: "91789642-be98-41f9-922f-e06a2b84554a", name: "대박난맛집", address: "전남광주통합특별시 순천시 동신흥길 13, 1층 (남정동)",
+    publisher: "YouTube · 카페라비아서매니저",
+    url: "https://www.youtube.com/watch?v=pFr2DNwys1c",
+    mediaKind: "video",
+    embed: { provider: "youtube", url: "https://www.youtube-nocookie.com/embed/pFr2DNwys1c" },
+  },
+  {
+    id: "d2c33a56-a26d-4fc9-98c5-64b20a2fe8f4", name: "수라간", address: "전남광주통합특별시 북구 양산로 59, 1층 (양산동)",
+    publisher: "YouTube · 맛집보궁바다보궁",
+    url: "https://www.youtube.com/watch?v=fCY1Y6WLUUw",
+    mediaKind: "video",
+    embed: { provider: "youtube", url: "https://www.youtube-nocookie.com/embed/fCY1Y6WLUUw" },
+  },
+  {
+    id: "54ec5920-419b-4774-9cef-b7e97aa067a1", name: "대왕", address: "전남광주통합특별시 목포시 신흥로59번길 3, 1층 (상동)",
+    publisher: "YouTube · 상해기SangHyuk",
+    url: "https://www.youtube.com/watch?v=kQHwuUzGwH8",
+    mediaKind: "video",
+    embed: { provider: "youtube", url: "https://www.youtube-nocookie.com/embed/kQHwuUzGwH8" },
+  },
 ];
 const ADDITIONAL_REVIEWED_SOURCES: readonly ReviewedSource[] = [
   { id: "988964d5-76ee-498e-87ea-c7d1117e562c", name: "쪽갈비대장 용봉직영점", address: "전남광주통합특별시 북구 용봉택지로 94, 1층 (용봉동)", publisher: "네이버 블로그 · 방문 후기", url: "https://m.blog.naver.com/nayamijin/224506541812", imageUrl: "https://mblogthumb-phinf.pstatic.net/MjAyNjEyMDRfMTk2/MDAxNzk2Mzg4NzUyOTY1.5Y0XIN_p1_RG1zIStuZgXua6m8U_a0GyxlctWtA6_58g.CesGmja7BdOg5PE5vnXY3dwIiWt4GWxIbT0vbxNGRYYg.JPEG/SE-177314C9-563D-4DF2-9B0F-4D5A0E34D399.jpg?type=w800", extraImageUrls: ["https://mblogthumb-phinf.pstatic.net/MjAyNjEyMDNfMTMx/MDAxNzk2MjYxMjk1ODQ5.2FE3O_d56wIl3amFD8Cu_NUqLoYbesBWO1V43SaMFj8g.2_SvbXhbz2twmoe5AQnA7hRtGZi_8rPfdCPMOGhn2m8g.JPEG/IMG%EF%BC%BF2939.jpg?type=w800", "https://mblogthumb-phinf.pstatic.net/MjAyNjEyMDRfNjQg/MDAxNzk2Mzg4ODcxODI5.4isX2Ih0eNRDVqncKxu2UFc-TGv_hKt_Rs5D8HI-d2Eg.-pP9eH1QA6ZecioC9gfELK_7GXKnQGShVfV719cT3Esg.JPEG/SE-9213DCAD-03C4-409F-A583-29CA99881AD3.jpg?type=w400"] },
