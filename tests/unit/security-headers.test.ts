@@ -111,6 +111,7 @@ describe("applySecurityHeaders", () => {
     "https://www.youtube-nocookie.com/embed/pFr2DNwys1c",
     "https://www.youtube-nocookie.com/embed/fCY1Y6WLUUw",
     "https://www.youtube-nocookie.com/embed/kQHwuUzGwH8",
+      "https://www.youtube-nocookie.com/embed/N3rxsWhikU8",
     ]);
     expect(withSecurityHeaders(html(), request("/me"), undefined, youtube).headers.get("Content-Security-Policy")).toBe(CONTENT_SECURITY_POLICY);
   });
