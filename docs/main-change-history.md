@@ -17,6 +17,7 @@
 
 | 상태 | 변경과 영향 | 근거 |
 | --- | --- | --- |
+| Ready | 2026-12-09 서체 CDN을 제거하고 SUIT 2.0.5·IBM Plex Mono 500/600을 셀프호스트했다. 원인: `sunn-us/SUIT` 계정 제3자 재등록(repojacking)과 no-CDN 제약 위반. sha256 manifest 테스트, CSP 축소, 8화면 픽셀 차이 0, designsrc audit fail 206→14. 배포·라이브 확인 대기. | [PR #749](https://github.com/taejunyun1/Tasted_it/pull/749) · [증거](./evidence/self-hosted-fonts-20261209/README.md) |
 | Merged | 2026-12-09 디자인 토큰 밖 hex/rgb/hsl 색 직접 사용을 막는 래칫 린트를 추가했다. 기존 662건은 파일별 기준선으로 동결·감소만 허용, 흰/검 반투명·로그인 브랜드 색 예외. RED→GREEN·추가/삭제 주입 확인, 런타임 변경 0. | [PR #748](https://github.com/taejunyun1/Tasted_it/pull/748) · `b1e31b5` |
 | Merged | 2026-12-09 디자인 토큰 SSOT를 `design-system.css`로 확정했다. atlas 팔레트 이동, 레거시 `--bg/--text/--muted/--border/--accent/--signal` alias 전환, 미사용 `--s*` 삭제, 지도 핀 별도 녹색 → `--color-accent`. alias 실효값 계약 테스트·전체 unit·typecheck·build, 전후 8화면 픽셀 차이 0. 배포 후 라이브 토큰 불변·선택 핀 글로우만 변경 확인. | [PR #747](https://github.com/taejunyun1/Tasted_it/pull/747) · `130e1c3` · [증거](./evidence/design-token-alias-20261209/README.md) |
 | Ready | 2026-11-14 #411 관리자 재계산을 검토한 장소·설정·작업 ID에 결속하고 수락/실제 결과를 분리한다. 원자 enqueue·동일 작업 CAS·실패/UNKNOWN receipt 복구, 관련 D1 15·desktop/mobile 6·typecheck/build 검증. #416 선행·필수 CI/병합/운영 검증 대기. | [PR #418](https://github.com/taejunyun1/Tasted_it/pull/418) · [증거](./evidence/admin-rating-recompute-20261114/README.md) |
