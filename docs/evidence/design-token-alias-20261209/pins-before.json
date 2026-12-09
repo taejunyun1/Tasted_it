@@ -1,0 +1,38 @@
+[
+  {
+    "cls": "map-pin",
+    "border": "rgb(23, 34, 28)",
+    "outline": "rgb(23, 34, 28)",
+    "shadow": "rgba(23, 34, 28, 0.82) 3px 3px 0px 0px"
+  },
+  {
+    "cls": "map-pin influence-medium",
+    "border": "rgb(23, 34, 28)",
+    "outline": "rgb(23, 34, 28)",
+    "shadow": "rgba(31, 97, 70, 0.25) 0px 5px 14px 2px"
+  },
+  {
+    "cls": "map-pin influence-high",
+    "border": "rgb(23, 34, 28)",
+    "outline": "rgb(23, 34, 28)",
+    "shadow": "rgba(31, 97, 70, 0.38) 0px 6px 22px 5px"
+  },
+  {
+    "cls": "map-pin is-selected",
+    "border": "rgb(232, 100, 54)",
+    "outline": "rgba(232, 100, 54, 0.16)",
+    "shadow": "rgba(31, 97, 70, 0.42) 0px 7px 25px 6px"
+  },
+  {
+    "cls": "map-pin",
+    "border": "rgb(31, 97, 70)",
+    "outline": "rgb(23, 34, 28)",
+    "shadow": "rgba(23, 34, 28, 0.82) 3px 3px 0px 0px"
+  },
+  {
+    "cls": "map-pin focus-sim",
+    "border": "rgb(23, 34, 28)",
+    "outline": "rgba(31, 97, 70, 0.35)",
+    "shadow": "rgba(23, 34, 28, 0.82) 3px 3px 0px 0px"
+  }
+]
