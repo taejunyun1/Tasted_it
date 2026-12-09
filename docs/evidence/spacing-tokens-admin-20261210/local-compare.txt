@@ -1,0 +1,112 @@
+admin-desktop elements 811/ 811 style-diff 2 pixel-diff 437 size (1440, 6491)
+ [42, 'TIME', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '149.5,397.25,167.17,16'] 
+ [42, 'TIME', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '149.5,397.25,167.09,16']
+ [43, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '328.19,397.25,46.73,16'] 
+ [43, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '328.11,397.25,46.73,16']
+admin-audit-desktop elements 62/ 62 style-diff 1 pixel-diff 530 size (1440, 900)
+ [28, 'SMALL', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '80,242.14,367.66,18'] 
+ [28, 'SMALL', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '80,242.14,362.45,18']
+admin-data-sync-desktop elements 63/ 63 style-diff 0 pixel-diff 0 size (1440, 900)
+admin-identities-user-qa-active-reviewer-desktop elements 110/ 110 style-diff 0 pixel-diff 0 size (1440, 1251)
+admin-import-desktop elements 43/ 43 style-diff 0 pixel-diff 0 size (1440, 900)
+admin-jobs-parking-desktop elements 56/ 56 style-diff 0 pixel-diff 1083 size (1440, 986)
+admin-lifecycle-desktop elements 132/ 132 style-diff 1 pixel-diff 739 size (1440, 2024)
+ [31, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '287.52,298.39,46.73,16'] 
+ [31, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '289.08,298.39,46.73,16']
+admin-members-q-qa-reviewer-member-user-qa-reviewer-member-saved-1-desktop elements 114/ 114 style-diff 0 pixel-diff 0 size (1440, 1950)
+admin-operations-email-domain-desktop elements 60/ 60 style-diff 0 pixel-diff 0 size (1440, 944)
+admin-place-operations-desktop elements 198/ 198 style-diff 0 pixel-diff 0 size (1440, 2502)
+admin-place-operations-step-1-desktop elements 198/ 198 style-diff 0 pixel-diff 0 size (1440, 2502)
+admin-place-operations-step-5-q-b09-desktop elements 180/ 180 style-diff 0 pixel-diff 0 size (1440, 2051)
+admin-place-operations-tab-corrections-desktop elements 69/ 69 style-diff 0 pixel-diff 0 size (1440, 1187)
+admin-place-operations-tab-duplicates-desktop elements 110/ 110 style-diff 0 pixel-diff 0 size (1440, 1200)
+admin-place-operations-tab-liveness-desktop elements 80/ 80 style-diff 0 pixel-diff 0 size (1440, 1187)
+admin-places-desktop elements 155/ 155 style-diff 0 pixel-diff 0 size (1440, 1505)
+admin-privacy-desktop elements 52/ 52 style-diff 0 pixel-diff 657 size (1440, 900)
+admin-providers-desktop elements 168/ 168 style-diff 1 pixel-diff 851 size (1440, 2338)
+ [35, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '453.39,398.98,46.73,16'] 
+ [35, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '450.56,398.98,46.73,16']
+admin-rating-config-desktop elements 130/ 130 style-diff 0 pixel-diff 0 size (1440, 2175)
+admin-ratings-desktop elements 84/ 84 style-diff 0 pixel-diff 674 size (1440, 1079)
+admin-records-desktop elements 122/ 122 style-diff 0 pixel-diff 0 size (1440, 1584)
+admin-reliability-desktop elements 77/ 77 style-diff 1 pixel-diff 1248 size (1440, 1389)
+ [35, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '347.89,398.98,58.66,20'] 
+ [35, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '343.8,398.98,58.66,20']
+admin-reviewer-visits-status-all-desktop elements 49/ 49 style-diff 0 pixel-diff 0 size (1440, 900)
+admin-reviewers-desktop elements 102/ 102 style-diff 0 pixel-diff 0 size (1440, 1457)
+admin-reviewers-status-applied-desktop elements 93/ 93 style-diff 0 pixel-diff 0 size (1440, 1215)
+admin-settings-desktop elements 312/ 312 style-diff 0 pixel-diff 588 size (1440, 6262)
+admin-students-desktop elements 175/ 175 style-diff 0 pixel-diff 0 size (1440, 2338)
+admin-students-step-5-desktop elements 175/ 175 style-diff 0 pixel-diff 0 size (1440, 2338)
+admin-operations-desktop elements 140/ 140 style-diff 0 pixel-diff 0 size (1440, 1758)
+admin-activity-desktop elements 78/ 78 style-diff 1 pixel-diff 1533 size (1440, 900)
+ [62, 'TIME', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '149.5,442.98,125.63,16'] 
+ [62, 'TIME', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '149.5,442.98,124.81,16']
+admin-temp-catalog-desktop elements 42/ 42 style-diff 0 pixel-diff 0 size (1440, 900)
+admin-poi-media-desktop elements 44/ 44 style-diff 0 pixel-diff 0 size (1440, 900)
+reviewer-apply-desktop elements 133/ 133 style-diff 0 pixel-diff 0 size (1440, 1473)
+reviewer-ratings-desktop elements 46/ 46 style-diff 0 pixel-diff 0 size (1440, 900)
+reviewers-qa-gukmul-reviewer-desktop elements 57/ 57 style-diff 0 pixel-diff 0 size (1440, 900)
+maps-ramen-detail-desktop elements 79/ 79 style-diff 0 pixel-diff 0 size (1440, 1073)
+privacy-desktop elements 88/ 88 style-diff 0 pixel-diff 0 size (1440, 3478)
+terms-desktop elements 65/ 65 style-diff 0 pixel-diff 0 size (1440, 2192)
+suggestions-new-desktop elements 111/ 111 style-diff 0 pixel-diff 0 size (1440, 1418)
+corrections-new-desktop elements 130/ 130 style-diff 0 pixel-diff 0 size (1440, 2380)
+me-suggestions-desktop elements 40/ 40 style-diff 0 pixel-diff 0 size (1440, 900)
+admin-mobile elements 811/ 811 style-diff 2 pixel-diff 970 size (390, 17301)
+ [42, 'TIME', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '63.5,492.2,171.09,16'] 
+ [42, 'TIME', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '63.5,492.2,167.42,16']
+ [43, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '246.11,492.2,46.73,16'] 
+ [43, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '242.44,492.2,46.73,16']
+admin-audit-mobile elements 62/ 62 style-diff 33 pixel-diff size (390, 1119)!=(390, 1093) size (390, 1119)
+ [23, 'MAIN', 'admin-rating-shell audit-shell', '28px 0px 64px 0px 0px 14px 0px 14px normal normal 0px 0px 0px 0px', '14,64,362,899.44'] 
+ [23, 'MAIN', 'admin-rating-shell audit-shell', '28px 0px 64px 0px 0px 14px 0px 14px normal normal 0px 0px 0px 0px', '14,64,362,873.84']
+ [24, 'HEADER', '', '0px 0px 24px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '14,92,362,214.92'] 
+ [24, 'HEADER', '', '0px 0px 24px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '14,92,362,189.33']
+ [28, 'SMALL', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '14,233.73,250.94,43.59'] 
+ [28, 'SMALL', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '14,233.73,360.63,18']
+admin-data-sync-mobile elements 63/ 63 style-diff 0 pixel-diff 0 size (390, 1157)
+admin-identities-user-qa-active-reviewer-mobile elements 110/ 110 style-diff 0 pixel-diff 0 size (390, 1765)
+admin-import-mobile elements 43/ 43 style-diff 0 pixel-diff 0 size (435, 844)
+admin-jobs-parking-mobile elements 56/ 56 style-diff 0 pixel-diff 1465 size (390, 1066)
+admin-lifecycle-mobile elements 132/ 132 style-diff 1 pixel-diff 823 size (390, 3218)
+ [31, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '202.7,300.88,46.73,16'] 
+ [31, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '201.83,300.88,46.73,16']
+admin-members-q-qa-reviewer-member-user-qa-reviewer-member-saved-1-mobile elements 114/ 114 style-diff 0 pixel-diff 0 size (390, 2264)
+admin-operations-email-domain-mobile elements 60/ 60 style-diff 0 pixel-diff 0 size (390, 1172)
+admin-place-operations-mobile elements 198/ 198 style-diff 0 pixel-diff 0 size (390, 3447)
+admin-place-operations-step-1-mobile elements 198/ 198 style-diff 0 pixel-diff 0 size (390, 3447)
+admin-place-operations-step-5-q-b09-mobile elements 180/ 180 style-diff 0 pixel-diff 0 size (390, 2833)
+admin-place-operations-tab-corrections-mobile elements 69/ 69 style-diff 0 pixel-diff 0 size (390, 1126)
+admin-place-operations-tab-duplicates-mobile elements 110/ 110 style-diff 0 pixel-diff 44 size (390, 1528)
+admin-place-operations-tab-liveness-mobile elements 80/ 80 style-diff 0 pixel-diff 44 size (390, 1126)
+admin-places-mobile elements 155/ 155 style-diff 0 pixel-diff 0 size (390, 1600)
+admin-privacy-mobile elements 52/ 52 style-diff 0 pixel-diff 930 size (390, 896)
+admin-providers-mobile elements 168/ 168 style-diff 0 pixel-diff 688 size (390, 3925)
+admin-rating-config-mobile elements 130/ 130 style-diff 0 pixel-diff 0 size (390, 2855)
+admin-ratings-mobile elements 84/ 84 style-diff 0 pixel-diff 914 size (390, 1355)
+admin-records-mobile elements 122/ 122 style-diff 0 pixel-diff 0 size (390, 2544)
+admin-reliability-mobile elements 77/ 77 style-diff 1 pixel-diff 1563 size (390, 1794)
+ [35, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '266.8,378.42,58.66,20'] 
+ [35, 'A', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '260.48,378.42,58.66,20']
+admin-reviewer-visits-status-all-mobile elements 49/ 49 style-diff 0 pixel-diff 0 size (390, 914)
+admin-reviewers-mobile elements 102/ 102 style-diff 0 pixel-diff 0 size (390, 2018)
+admin-reviewers-status-applied-mobile elements 93/ 93 style-diff 0 pixel-diff 0 size (390, 1737)
+admin-settings-mobile elements 312/ 312 style-diff 0 pixel-diff 804 size (390, 6506)
+admin-students-mobile elements 175/ 175 style-diff 0 pixel-diff 0 size (390, 3340)
+admin-students-step-5-mobile elements 175/ 175 style-diff 0 pixel-diff 0 size (390, 3340)
+admin-operations-mobile elements 140/ 140 style-diff 0 pixel-diff 0 size (390, 2745)
+admin-activity-mobile elements 78/ 78 style-diff 1 pixel-diff 1875 size (390, 964)
+ [62, 'TIME', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '63.5,487.02,127.66,16'] 
+ [62, 'TIME', '', '0px 0px 0px 0px 0px 0px 0px 0px normal normal 0px 0px 0px 0px', '63.5,487.02,124.95,16']
+admin-temp-catalog-mobile elements 42/ 42 style-diff 0 pixel-diff 0 size (411, 844)
+admin-poi-media-mobile elements 44/ 44 style-diff 0 pixel-diff 0 size (390, 844)
+reviewer-apply-mobile elements 133/ 133 style-diff 0 pixel-diff 0 size (390, 2053)
+reviewer-ratings-mobile elements 46/ 46 style-diff 0 pixel-diff 0 size (390, 844)
+reviewers-qa-gukmul-reviewer-mobile elements 57/ 57 style-diff 0 pixel-diff 0 size (390, 1055)
+maps-ramen-detail-mobile elements 79/ 79 style-diff 0 pixel-diff 0 size (390, 1069)
+privacy-mobile elements 88/ 88 style-diff 0 pixel-diff 0 size (390, 5627)
+terms-mobile elements 65/ 65 style-diff 0 pixel-diff 0 size (390, 3046)
+suggestions-new-mobile elements 111/ 111 style-diff 0 pixel-diff 0 size (390, 1424)
+corrections-new-mobile elements 130/ 130 style-diff 0 pixel-diff 0 size (390, 3147)
+me-suggestions-mobile elements 40/ 40 style-diff 0 pixel-diff 0 size (390, 844)
