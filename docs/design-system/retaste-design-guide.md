@@ -32,6 +32,7 @@
 - 원시 팔레트 `--atlas-*`와 시맨틱 토큰은 모두 `app/styles/design-system.css`에서만 정의한다.
 - `app/app.css`의 `--bg`, `--text`, `--muted`, `--border`, `--accent`, `--signal`은 시맨틱 토큰을 가리키는 레거시 별칭(alias)이다. 새 코드에서는 쓰지 않는다.
 - 새 코드는 시맨틱 토큰(`--surface-*`, `--color-*`)을 쓰고, 반투명 변형은 `color-mix(in srgb,var(--color-accent) 35%,transparent)`처럼 토큰에서 만든다.
+- `tests/unit/css-color-literal-lint.test.ts`가 `app/` CSS·TSX의 hex/rgb/hsl 직접 사용을 막는다. 기존 사용처는 `tests/unit/fixtures/color-literal-baseline.json`에 동결돼 있고 줄어들기만 한다. 순수 흰색·검정 반투명(`rgba(255,255,255,a)`, `rgba(0,0,0,a)`)과 Google·Naver 로그인 버튼의 공식 브랜드 색만 예외다.
 
 ### 글꼴
 
