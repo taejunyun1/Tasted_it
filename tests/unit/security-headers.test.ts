@@ -112,6 +112,13 @@ describe("applySecurityHeaders", () => {
     "https://www.youtube-nocookie.com/embed/fCY1Y6WLUUw",
     "https://www.youtube-nocookie.com/embed/kQHwuUzGwH8",
       "https://www.youtube-nocookie.com/embed/N3rxsWhikU8",
+      "https://www.youtube-nocookie.com/embed/Cj-2x5sl_T4",
+      "https://www.youtube-nocookie.com/embed/oisnZFYF0gk",
+      "https://www.youtube-nocookie.com/embed/9FF5s-3Fj-M",
+      "https://www.youtube-nocookie.com/embed/Ip0K17SpSnY",
+      "https://www.youtube-nocookie.com/embed/PcUFFmjhetM",
+      "https://www.youtube-nocookie.com/embed/1mAAi87iYko",
+      "https://www.youtube-nocookie.com/embed/qgkqN7Xv2zk",
     ]);
     expect(withSecurityHeaders(html(), request("/me"), undefined, youtube).headers.get("Content-Security-Policy")).toBe(CONTENT_SECURITY_POLICY);
   });
