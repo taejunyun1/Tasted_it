@@ -230,6 +230,26 @@ export function PlaceMap({ places, selected, clientId, qaMode = false, zoom = 15
         zoomRef.current(created.getZoom());
       });
       zoomRef.current(created.getZoom());
+
+      // The SDK validates key+domain server-side after instantiation and, on
+      // failure, destroys the container and paints auth_fail tiles without
+      // rejecting the load promise. Detect that destruction so the fallback
+      // UI replaces the error wall.
+      let authChecks = 0;
+      const authDetect = setInterval(() => {
+        authChecks += 1;
+        const el = host.current;
+        const failed = el && (el.style.backgroundImage ?? "").includes("auth_fail");
+        if (failed && !disposed) {
+          clearInterval(authDetect);
+          el.style.backgroundImage = "";
+          loadingRef.current = false;
+          setMapLoading(false);
+          setError(MAP_UNAVAILABLE_MESSAGE);
+        } else if (authChecks >= 8 || disposed) {
+          clearInterval(authDetect);
+        }
+      }, 800);
     }).catch(() => {
       if (!disposed) {
         loadingRef.current = false;
