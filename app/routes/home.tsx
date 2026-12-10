@@ -195,7 +195,9 @@ export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url);
   const { state, filters, page } = readPublicPlaceBrowse(url.search);
   const homeState = parseHomeCurationState(url.search);
-  const qaMode = url.searchParams.has("qa");
+  // QA scaffolding is a development/testing surface. The production origin
+  // must never render it, regardless of who appends ?qa to the URL.
+  const qaMode = url.searchParams.has("qa") && !(env.APP_BASE_URL ?? "").startsWith("https://retaste.dev");
   const db = createDb(env.DB);
   const user = await getOptionalUser(request);
   const common = {
