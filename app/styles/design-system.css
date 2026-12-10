@@ -31,6 +31,9 @@
   --radius-card:20px;
   --radius-feature:28px;
   --radius-pill:999px;
+  --dur-fast:150ms;
+  --dur-base:200ms;
+  --dur-emphasis:var(--dur-emphasis);
   --control-height:44px;
   --control-height-compact:36px;
   --font-size-label:.75rem;
@@ -566,7 +569,7 @@
   box-shadow:5px 5px 0 rgba(23,34,28,.16);
   pointer-events:none;
   transform:translateY(0);
-  transition:transform .22s ease;
+  transition:transform var(--dur-base) ease;
 }
 
 .map-location-overview--below-message{
@@ -643,7 +646,7 @@
     border-radius:var(--radius-card) var(--radius-card) var(--radius-control) var(--radius-control);
     background:var(--surface-page);
     box-shadow:0 -10px 30px rgba(23,34,28,.18);
-    transition:height .22s ease;
+    transition:height var(--dur-base) ease;
   }
 
   .home-curation-sheet[data-snap="peek"]{
@@ -815,7 +818,7 @@
   display:block;
   height:100%;
   background:var(--color-accent);
-  transition:width .2s ease;
+  transition:width var(--dur-base) ease;
 }
 
 .taste-onboarding__form{
