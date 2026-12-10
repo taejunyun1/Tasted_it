@@ -1,4 +1,5 @@
 import { createRequestHandler } from "react-router";
+import { canonicalHostRedirect } from "../app/features/http/canonical-host";
 import { withDeploymentFence } from "../app/features/operations/deployment-fence";
 import { runScheduledCandidateSync } from "../app/features/candidates/scheduled-sync.server";
 import { withSecurityHeaders } from "../app/features/http/security-headers";
@@ -24,6 +25,8 @@ export default withDeploymentFence<Env & Pick<Cloudflare.Env,
   "POI_INSTAGRAM_PHOTO_ENABLED" | "POI_THREADS_PHOTO_ENABLED" | "POI_YOUTUBE_VISUAL_ENABLED" | "STUDENT_REVIEW_PILOT_PHOTOS"
 >>({
   async fetch(request, env) {
+    const hostRedirect = canonicalHostRedirect(request);
+    if (hostRedirect) return hostRedirect;
     const rsi = await handleRsiOnDemandRequest(request, env);
     if (rsi) return withSecurityHeaders(rsi, request);
     const intakeNaver = await handleIntakeNaverVerificationRequest(request, env);
