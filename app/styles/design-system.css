@@ -895,6 +895,11 @@
   color:var(--color-ink);
   background:var(--surface-card);
   font-weight:700;
+  transition:border-color var(--dur-fast) ease,color var(--dur-fast) ease,background-color var(--dur-fast) ease;
+}
+
+.taste-onboarding__badge:hover:not([aria-pressed="true"]){
+  border-color:var(--color-accent);
 }
 
 .taste-onboarding__badge[aria-pressed="true"]{
@@ -1350,6 +1355,12 @@ small{
 .discovery-chip-list button{
   min-height:var(--control-height);
   min-width:var(--control-height);
+
+  transition:border-color var(--dur-fast) ease,color var(--dur-fast) ease,background-color var(--dur-fast) ease;
+}
+
+.discovery-chip-list button:hover:not([aria-pressed="true"]):not([data-active]):not(:disabled){
+  border-color:var(--color-ink);
 }
 
 .member-empty > a{
