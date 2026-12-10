@@ -69,6 +69,7 @@ export interface PlaceDetail extends PlaceSummary {
 
 export interface PlaceFilters {
   tempOnly?: boolean;
+  excludeTempCatalog?: boolean;
   categorySlug?: string;
   query?: string;
   bbox?: [west: number, south: number, east: number, north: number];

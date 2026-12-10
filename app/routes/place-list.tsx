@@ -42,7 +42,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const selectedBadges = url.searchParams.getAll("badge");
   const [pagination, groups, recommendations] = await Promise.all([
     getPublicPlacePage(db, filters, page),
-    listPublicCategoryGroups(db),
+    listPublicCategoryGroups(db, { excludeTempCatalog: true }),
     getPlaceRecommendationPage(db, {
       userId: user?.id,
       tasteBadgeIds: guest ? [...guest.foodBadgeIds, ...guest.styleBadgeIds] : [],
@@ -123,8 +123,7 @@ export default function PlaceList({ loaderData }: Route.ComponentProps) {
       <div>
         <p className="eyebrow">PLACES / DISCOVERY</p>
         <h1>좋아하는 맛과<br />낯선 한 끼 사이.</h1>
-        <p>광주·전남·전북의 장소를 취향, 평가 신뢰도, 리뷰어 선택으로 찾아볼 수 있습니다. 임시 정보는 TEMP로 표시합니다.</p>
-        <Link to={loaderData.tempOnly ? "/places" : "/places?temp=1"}>{loaderData.tempOnly ? "전체 장소 보기" : "TEMP 100 베타 목록"}</Link>
+        <p>광주·전남·전북의 장소를 취향, 평가 신뢰도, 리뷰어 선택으로 찾아볼 수 있습니다.</p>
       </div>
       <Link className="discovery-map-link" to={publicPlaceBrowseHref("map", loaderData.search, { selected, badges: selectedBadges })}>지도에서 보기</Link>
     </header>
