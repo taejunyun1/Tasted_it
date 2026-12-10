@@ -147,7 +147,6 @@ export default function PlaceList({ loaderData }: Route.ComponentProps) {
     <section className="discovery-section discovery-all" aria-labelledby="all-places">
       <header className="discovery-heading">
         <div><p className="eyebrow">ALL PLACES</p><h2 id="all-places" tabIndex={-1}>{loaderData.tempOnly ? "TEMP 베타 전체 장소" : "전체 장소"}</h2></div>
-        <p>공식 출처 기반 임시 정보는 TEMP로 구분하며 현재 영업 여부는 확인 중입니다.</p>
       </header>
       <PlaceSearchForm context={{ query: loaderData.state.query, categorySlug: loaderData.category?.slug ?? "", bbox: loaderData.state.bbox, tempOnly: loaderData.tempOnly, badges: selectedBadges }} pending={searchPending} />
       {searchIsFiltered && <Link className="inline-flex min-h-11 items-center underline!" to={`${publicPlaceBrowseHref("list", resetSearch.toString())}#all-places`}>검색 조건 초기화</Link>}
