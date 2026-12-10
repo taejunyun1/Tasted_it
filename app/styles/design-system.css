@@ -1499,3 +1499,11 @@ small{
     align-items:start;
   }
 }
+
+/* Touch primary targets meet the 44px bar on coarse pointers while desktop keeps compact density. */
+@media(pointer:coarse){
+  .home-curation-modes button,
+  .home-curation-locate{
+    min-height:var(--control-height);
+  }
+}

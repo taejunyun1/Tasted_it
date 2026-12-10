@@ -40,6 +40,15 @@ describe("Re:Taste design system", () => {
     });
   });
 
+  it("터치 환경에서 홈 주요 조작이 44px 기준을 충족한다", () => {
+    const coarse = css.indexOf("@media(pointer:coarse)");
+    expect(coarse).toBeGreaterThan(-1);
+    const block = css.slice(coarse, coarse + 400);
+    expect(block).toContain(".home-curation-modes button");
+    expect(block).toContain(".home-curation-locate");
+    expect(block).toContain("min-height:var(--control-height)");
+  });
+
   it("디자인 가이드가 실제 핵심 토큰을 참조한다", () => {
     const guide = readFileSync("docs/design-system/retaste-design-guide.md", "utf8");
     ["--layout-max", "--space-20", "--radius-card", "--control-height"].forEach(
