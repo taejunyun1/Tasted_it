@@ -139,7 +139,7 @@ function publicFilterConditions(filters: PlaceFilters, slug?: string) {
   const conditions: SQL[] = [];
   if (filters.tempOnly) {
     conditions.push(sql`exists (select 1 from temp_catalog_entries t join temp_catalog_batches b on b.id=t.batch_id where t.place_id=${places.id} and b.status='PUBLISHED')`);
-  } else {
+  } else if (filters.excludeTempCatalog) {
     // Temp-catalog beta places are an internal review lane, not launch data.
     conditions.push(sql`not exists (select 1 from temp_catalog_entries t join temp_catalog_batches b on b.id=t.batch_id where t.place_id=${places.id} and b.status='PUBLISHED')`);
   }

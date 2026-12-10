@@ -216,10 +216,10 @@ export async function loader({ request }: Route.LoaderArgs) {
     if (page === null) throw new Response("검색 페이지 번호를 확인해 주세요.", { status: 400, statusText: "INVALID_PAGE" });
     const [{ places, ...pagination }, groups, placeCounts] = await Promise.all([
       getPublicPlacePage(db, filters, page),
-      listPublicCategoryGroups(db, { query: filters.query, bbox: filters.bbox, tempOnly: filters.tempOnly }),
+      listPublicCategoryGroups(db, { query: filters.query, bbox: filters.bbox, tempOnly: filters.tempOnly, excludeTempCatalog: filters.excludeTempCatalog }),
       filters.tempOnly ? null : getPublicPlaceCounts(db, filters),
     ]);
-    return { ...common, view: "browse" as const, places, groups, placeCounts, pagination, tempOnly: filters.tempOnly, curation: null };
+    return { ...common, view: "browse" as const, places, groups, placeCounts, pagination, tempOnly: filters.tempOnly, excludeTempCatalog: filters.excludeTempCatalog, curation: null };
   }
 
   const now = new Date().toISOString();

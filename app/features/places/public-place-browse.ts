@@ -9,7 +9,7 @@ export function readPublicPlaceBrowse(search: string) {
   const tempOnly = params.get("temp") === "1";
   return {
     state,
-    filters: { categorySlug, query: state.query, bbox: tempOnly ? undefined : state.bbox, tempOnly },
+    filters: { categorySlug, query: state.query, bbox: tempOnly ? undefined : state.bbox, tempOnly, excludeTempCatalog: true },
     page: parsePublicPlacePage(search),
   };
 }

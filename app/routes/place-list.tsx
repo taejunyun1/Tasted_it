@@ -42,7 +42,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const selectedBadges = url.searchParams.getAll("badge");
   const [pagination, groups, recommendations] = await Promise.all([
     getPublicPlacePage(db, filters, page),
-    listPublicCategoryGroups(db),
+    listPublicCategoryGroups(db, { excludeTempCatalog: true }),
     getPlaceRecommendationPage(db, {
       userId: user?.id,
       tasteBadgeIds: guest ? [...guest.foodBadgeIds, ...guest.styleBadgeIds] : [],
