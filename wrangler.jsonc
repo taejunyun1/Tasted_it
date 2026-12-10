@@ -10,11 +10,16 @@
 	// maintenance `17 18 * * *`, RSI `47 */6 * * *`. scheduled()가 cron 식으로 갈라 실행한다.
 	"triggers": { "crons": ["17 18 * * *", "47 */6 * * *"] },
 	"preview_urls": false,
+	"routes": [
+		{ "pattern": "retaste.dev", "custom_domain": true },
+		{ "pattern": "www.retaste.dev", "custom_domain": true }
+	],
 	"vars": {
 		// 0040 전환/장애 때 HTTP·cron을 DB 접근 전 차단. 정상값은 "false".
 		"CST_MAINTENANCE": "false",
 		// 운영자가 지정한 도메인 하나만 복구. 기본 비활성, 복구 후 다시 비운다.
 		"EMAIL_DOMAIN_REPAIR_TARGET": "",
+		"APP_BASE_URL": "https://retaste.dev",
 		"STUDENT_WORKSPACE_ENABLED": "true",
 		"ONBOARDING_ENABLED": "true",
 		"NAVER_PLACE_GEOCODING_ENABLED": "true",
