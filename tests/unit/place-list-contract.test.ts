@@ -82,6 +82,33 @@ describe("public place list metadata", () => {
   });
 });
 
+describe("production TEMP catalog access", () => {
+  it("redirects the TEMP query away on the canonical production host", async () => {
+    const { loader } = await import("../../app/routes/place-list");
+
+    const result = await loader({ request: new Request("https://retaste.dev/places?temp=1&q=%EA%B5%AD%EB%B0%A5") } as never).catch((error) => error);
+
+    expect(result).toBeInstanceOf(Response);
+    expect((result as Response).status).toBe(302);
+    expect((result as Response).headers.get("location")).toBe("/places?q=%EA%B5%AD%EB%B0%A5");
+  });
+
+  it("redirects the TEMP query away on the public workers host too", async () => {
+    const { loader } = await import("../../app/routes/place-list");
+    const result = await loader({ request: new Request("https://retaste-beta.retaste-beta.workers.dev/places?temp=1") } as never).catch((error) => error);
+
+    expect(result).toBeInstanceOf(Response);
+    expect((result as Response).headers.get("location")).toBe("/places");
+  });
+
+  it("keeps the internal TEMP lane available on loopback only", async () => {
+    const { loader } = await import("../../app/routes/place-list");
+
+    await expect(loader({ request: new Request("http://localhost:5173/places?temp=1") } as never))
+      .resolves.toMatchObject({ tempOnly: true });
+  });
+});
+
 describe("places onboarding entry contract", () => {
   it("lets an unfinished guest browse places when onboarding is enabled", async () => {
     mocks.getGuestOnboardingFromRequest.mockResolvedValue({
