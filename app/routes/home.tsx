@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   isRouteErrorResponse,
+  redirect,
   useFetcher,
   useLocation,
   useNavigation,
@@ -48,7 +49,7 @@ import {
 } from "../features/places/home-curation-history.client";
 import { getHomeCurationPage } from "../features/places/home-curation.server";
 import { getPublicPlaceCounts, getPublicPlacePage, listPublicCategoryGroups } from "../features/places/place.server";
-import { publicPlaceBrowseHref, readPublicPlaceBrowse, updatePublicPlaceBrowseSearch } from "../features/places/public-place-browse";
+import { nonLoopbackTempCatalogRedirectPath, publicPlaceBrowseHref, readPublicPlaceBrowse, updatePublicPlaceBrowseSearch } from "../features/places/public-place-browse";
 import { publicPageMeta, resolvePublicOrigin } from "../features/places/public-metadata";
 
 type RecommendationFetcherState = "idle" | "loading" | "submitting";
@@ -192,6 +193,8 @@ export const shouldRevalidate: ShouldRevalidateFunction = (input) => {
 };
 
 export async function loader({ request }: Route.LoaderArgs) {
+  const tempRedirectPath = nonLoopbackTempCatalogRedirectPath(request);
+  if (tempRedirectPath) throw redirect(tempRedirectPath);
   const url = new URL(request.url);
   const { state, filters, page } = readPublicPlaceBrowse(url.search);
   const homeState = parseHomeCurationState(url.search);
