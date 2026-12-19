@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { Link, isRouteErrorResponse, useFetcher, useLocation, useNavigation, useSearchParams } from "react-router";
+import { Link, isRouteErrorResponse, redirect, useFetcher, useLocation, useNavigation, useSearchParams } from "react-router";
 import type { Route } from "./+types/place-list";
 import type { loader as recommendationLoader } from "./place-recommendations-resource";
 import { PlaceCard, safePlaceDetailRequestPath, safePlaceDetailSearchPath } from "../components/places/PlaceCard";
@@ -14,7 +14,7 @@ import { getPlaceRecommendationPage } from "../features/places/place-recommendat
 import { toggleRecommendationSelection } from "../features/places/place-recommendation-options";
 import { getPublicPlacePage, listPublicCategoryGroups } from "../features/places/place.server";
 import { publicPlacePageHref } from "../features/places/public-place-pagination";
-import { publicPlaceBrowseHref, readPublicPlaceBrowse } from "../features/places/public-place-browse";
+import { nonLoopbackTempCatalogRedirectPath, publicPlaceBrowseHref, readPublicPlaceBrowse } from "../features/places/public-place-browse";
 import { useEffect, useRef, useState } from "react";
 import { publicPageMeta, resolvePublicOrigin } from "../features/places/public-metadata";
 
@@ -27,6 +27,8 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export async function loader({ request }: Route.LoaderArgs) {
+  const tempRedirectPath = nonLoopbackTempCatalogRedirectPath(request);
+  if (tempRedirectPath) throw redirect(tempRedirectPath);
   const url = new URL(request.url);
   const { state, filters, page } = readPublicPlaceBrowse(url.search);
   const { categorySlug, tempOnly } = filters;

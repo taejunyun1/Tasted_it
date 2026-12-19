@@ -125,9 +125,19 @@ describe("home curated route", () => {
     expect(mocks.getHomeCurationPage).not.toHaveBeenCalled();
   });
 
+  it("canonical production host의 TEMP 전체지도 query는 TEMP 없는 같은 browse URL로 돌린다", async () => {
+    const { loader } = await import("../../app/routes/home");
+    const result = await loader({ request: new Request("https://retaste.dev/?view=browse&temp=1&q=%EA%B5%AD%EB%B0%A5") } as never).catch((error) => error);
+
+    expect(result).toBeInstanceOf(Response);
+    expect((result as Response).status).toBe(302);
+    expect((result as Response).headers.get("location")).toBe("/?view=browse&q=%EA%B5%AD%EB%B0%A5");
+    expect(mocks.getPublicPlacePage).not.toHaveBeenCalled();
+  });
+
   it("TEMP 전체지도는 범위 없이 공개 TEMP의 동일 페이지를 조회한다", async () => {
     const { loader } = await import("../../app/routes/home");
-    const result = await loader({ request: new Request("https://retaste.example/?view=browse&temp=1&page=2&bbox=126.9,35.1,127,35.2") } as never);
+    const result = await loader({ request: new Request("http://localhost:5173/?view=browse&temp=1&page=2&bbox=126.9,35.1,127,35.2") } as never);
 
     expect(result).toMatchObject({ view: "browse", tempOnly: true, pagination: { page: 2, outOfRange: true } });
     expect(mocks.getPublicPlacePage).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ bbox: undefined, tempOnly: true }), 2);

@@ -2,6 +2,15 @@ import { parseMapState } from "../maps/map-state";
 import { updateMapSearch } from "../maps/map-selection";
 import { parsePublicPlacePage } from "./public-place-pagination";
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+export function nonLoopbackTempCatalogRedirectPath(request: Request) {
+  const url = new URL(request.url);
+  if (LOOPBACK_HOSTS.has(url.hostname) || !url.searchParams.getAll("temp").includes("1")) return null;
+  url.searchParams.delete("temp");
+  return `${url.pathname}${url.search}`;
+}
+
 export function readPublicPlaceBrowse(search: string) {
   const params = new URLSearchParams(search);
   const state = parseMapState(search);
