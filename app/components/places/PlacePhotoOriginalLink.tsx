@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { allowsPlaceVisualFrames, type PlacePhotoOriginalSource } from "../../features/poi-media/photo-original-sources";
+import { allowsPlaceVisualFrames, type PlacePhotoOriginalSource } from "../../features/poi-media/place-visual-policy";
 
 export function PlacePhotoOriginalLink({ source }: { source: PlacePhotoOriginalSource }) {
   const [showEmbed, setShowEmbed] = useState(false);

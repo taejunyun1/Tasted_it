@@ -1,22 +1,11 @@
-type PlaceIdentity = { id: string; name: string; address: string };
+import type { PlaceIdentity, PlacePhotoOriginalSource, PlaceVisualFlags } from "./place-visual-policy";
 
-export type PlacePhotoOriginalSource = {
-  url: string;
-  publisher: string;
-  disclosure?: string;
-  imageUrl?: string;
-  extraImageUrls?: readonly string[];
-  mediaKind?: "video";
-  embed?: { provider: "threads" | "youtube"; url: string };
-};
-export type PlaceVisualFlags = { threads?: string; youtube?: string };
+export { allowsPlaceVisualFrames } from "./place-visual-policy";
+export type { PlacePhotoOriginalSource, PlaceVisualFlags } from "./place-visual-policy";
+
 type ReviewedSource = PlaceIdentity & PlacePhotoOriginalSource & {
   fallback?: Omit<PlacePhotoOriginalSource, "embed">;
 };
-
-export function allowsPlaceVisualFrames(pathname: string) {
-  return pathname === "/" || /^\/(?:places|maps)(?:\/|$)/u.test(pathname);
-}
 
 const REVIEWED_SOURCES: readonly ReviewedSource[] = [
   {
