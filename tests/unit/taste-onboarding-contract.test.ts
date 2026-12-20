@@ -65,9 +65,10 @@ describe("taste onboarding contract", () => {
   it("registers the route and exposes pressed badge buttons", () => {
     expect(fs.readFileSync("app/routes.ts", "utf8")).toContain('route("onboarding/taste", "routes/taste-onboarding.tsx")');
     const component = fs.readFileSync("app/components/onboarding/TasteOnboarding.tsx", "utf8");
-    expect(component).toContain("aria-pressed");
+    const badgeSection = fs.readFileSync("app/components/onboarding/onboarding-badge-section.tsx", "utf8");
+    expect(badgeSection).toContain("aria-pressed");
     expect(component).toContain("나중에 할게요");
-    expect(component).toContain("44px");
+    expect(badgeSection).toContain("44px");
   });
 
   it("submits and restores exactly one onboarding step at a time", async () => {
@@ -140,19 +141,22 @@ describe("taste onboarding contract", () => {
   });
 
   it("loads and renders preview recommendations with retry feedback", () => {
+    const hook = fs.readFileSync("app/features/onboarding/use-onboarding-preview.ts", "utf8");
+    const panel = fs.readFileSync("app/components/onboarding/onboarding-preview-panel.tsx", "utf8");
     const component = fs.readFileSync("app/components/onboarding/TasteOnboarding.tsx", "utf8");
-    expect(component).toContain("useFetcher<typeof recommendationLoader>");
-    expect(component).toContain("recommendationFetcher.load(onboardingRecommendationPath(location))");
-    expect(component).toContain("recommendations.personal.slice(0, 8)");
-    expect(component).toContain("<PlaceCard");
-    expect(component).toContain("다시 불러오기");
-    expect(component).toContain("readOnboardingLocation() ?? defaultOnboardingLocation()");
+    expect(hook).toContain("useFetcher<typeof recommendationLoader>");
+    expect(hook).toContain("recommendationFetcher.load(onboardingRecommendationPath(location))");
+    expect(hook).toContain("recommendations.personal.slice(0, 8)");
+    expect(panel).toContain("<PlaceCard");
+    expect(panel).toContain("다시 불러오기");
+    expect(hook).toContain("readOnboardingLocation() ?? defaultOnboardingLocation()");
+    expect(component).toContain("onRetry={loadPreviewRecommendations}");
   });
 
   it("persists the current step selection on page exit without advancing", async () => {
-    const component = fs.readFileSync("app/components/onboarding/TasteOnboarding.tsx", "utf8");
-    expect(component).toContain('window.addEventListener("pagehide"');
-    expect(component).toContain('form.set("intent", "SAVE_SELECTION")');
+    const hook = fs.readFileSync("app/features/onboarding/use-onboarding-selection-persist.ts", "utf8");
+    expect(hook).toContain('window.addEventListener("pagehide"');
+    expect(hook).toContain('form.set("intent", "SAVE_SELECTION")');
 
     const form = new FormData();
     form.set("intent", "SAVE_SELECTION");
