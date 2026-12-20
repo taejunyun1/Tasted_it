@@ -258,48 +258,80 @@ export async function prepareBusinessLicenseUpsert(db: AppDb, input: NormalizedL
     where: and(eq(businessLicenses.sourceType, input.sourceType), eq(businessLicenses.sourceManagementNo, input.sourceManagementNo)),
   });
   const id = existing?.id ?? crypto.randomUUID();
+  const exclusion = context ? context.exclusion : await db.query.businessLicenseExclusions.findFirst({ where: eq(businessLicenseExclusions.businessLicenseId, id) });
   const statements: BatchItem<"sqlite">[] = [];
-  statements.push(db.insert(businessLicenses).values({
-    id,
-    ...input,
-    reviewStatus: existing?.reviewStatus ?? "PENDING",
-    reviewReason: existing?.reviewReason ?? null,
-    reviewedBy: existing?.reviewedBy ?? null,
-    reviewedAt: existing?.reviewedAt ?? null,
-    firstSeenAt: existing?.firstSeenAt ?? now,
-    lastSeenAt: now,
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
-  }).onConflictDoUpdate({
-    target: [businessLicenses.sourceType, businessLicenses.sourceManagementNo],
-    set: {
-      businessName: input.businessName,
-      businessSubtype: input.businessSubtype,
-      salesStatusCode: input.salesStatusCode,
-      salesStatusName: input.salesStatusName,
-      detailStatusCode: input.detailStatusCode,
-      detailStatusName: input.detailStatusName,
-      normalizedStatus: input.normalizedStatus,
-      lotAddress: input.lotAddress,
-      roadAddress: input.roadAddress,
-      phone: input.phone,
-      sourceX: input.sourceX,
-      sourceY: input.sourceY,
-      latitude: input.latitude,
-      longitude: input.longitude,
-      sourceUpdatedAt: input.sourceUpdatedAt,
-      rawPayload: input.rawPayload,
-      lastSeenAt: now,
-      updatedAt: now,
-    },
-  }));
+  statements.push(buildLicenseUpsertStatement(db, input, existing, id, now));
 
+  const { excluded } = await collectAutomaticExclusionStatements(db, input, existing, exclusion, id, now, statements);
+  await collectSourceStatusSyncStatements(db, input, context, id, now, statements);
+  collectReviewWorkItemStatements(db, input, existing, id, now, statements);
+  const unchanged = existing
+    ? sql`exists(select 1 from business_licenses where id=${id} and updated_at=${existing.updatedAt} and review_status=${existing.reviewStatus})`
+    : sql`not exists(select 1 from business_licenses where source_type=${input.sourceType} and source_management_no=${input.sourceManagementNo})`;
+  const exclusionUnchanged = exclusion
+    ? sql`exists(select 1 from business_license_exclusions where business_license_id=${id} and status=${exclusion.status} and updated_at=${exclusion.updatedAt})`
+    : sql`not exists(select 1 from business_license_exclusions where business_license_id=${id})`;
+  return { id, inserted: !existing, excluded, statements, unchanged: sql`${unchanged} and ${exclusionUnchanged}` };
+}
+
+
+function buildLicenseUpsertStatement(
+  db: AppDb,
+  input: NormalizedLicense,
+  existing: BusinessLicenseUpsertContext["existing"],
+  id: string,
+  now: string,
+): BatchItem<"sqlite"> {
+  return db.insert(businessLicenses).values({
+  id,
+  ...input,
+  reviewStatus: existing?.reviewStatus ?? "PENDING",
+  reviewReason: existing?.reviewReason ?? null,
+  reviewedBy: existing?.reviewedBy ?? null,
+  reviewedAt: existing?.reviewedAt ?? null,
+  firstSeenAt: existing?.firstSeenAt ?? now,
+  lastSeenAt: now,
+  createdAt: existing?.createdAt ?? now,
+  updatedAt: now,
+}).onConflictDoUpdate({
+  target: [businessLicenses.sourceType, businessLicenses.sourceManagementNo],
+  set: {
+    businessName: input.businessName,
+    businessSubtype: input.businessSubtype,
+    salesStatusCode: input.salesStatusCode,
+    salesStatusName: input.salesStatusName,
+    detailStatusCode: input.detailStatusCode,
+    detailStatusName: input.detailStatusName,
+    normalizedStatus: input.normalizedStatus,
+    lotAddress: input.lotAddress,
+    roadAddress: input.roadAddress,
+    phone: input.phone,
+    sourceX: input.sourceX,
+    sourceY: input.sourceY,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    sourceUpdatedAt: input.sourceUpdatedAt,
+    rawPayload: input.rawPayload,
+    lastSeenAt: now,
+    updatedAt: now,
+  },
+});
+}
+
+async function collectAutomaticExclusionStatements(
+  db: AppDb,
+  input: NormalizedLicense,
+  existing: BusinessLicenseUpsertContext["existing"],
+  exclusion: BusinessLicenseUpsertContext["exclusion"],
+  id: string,
+  now: string,
+  statements: BatchItem<"sqlite">[],
+): Promise<{ excluded: boolean }> {
   const match = classifyAutomaticExclusion({
     businessName: input.businessName,
     businessSubtype: input.businessSubtype,
     sourceType: input.sourceType,
   });
-  const exclusion = context ? context.exclusion : await db.query.businessLicenseExclusions.findFirst({ where: eq(businessLicenseExclusions.businessLicenseId, id) });
   const canExclude = input.normalizedStatus === "OPEN" && (existing?.reviewStatus ?? "PENDING") === "PENDING";
   let excluded = false;
   if (match && canExclude && exclusion?.status !== "OVERRIDDEN") {
@@ -350,7 +382,17 @@ export async function prepareBusinessLicenseUpsert(db: AppDb, input: NormalizedL
       db.insert(adminAuditLogs).values({ id: crypto.randomUUID(), actorUserId: null, action: "AUTO_CLEAR_CANDIDATE_EXCLUSION", targetType: "BUSINESS_LICENSE", targetId: id, beforeState: "EXCLUDED", afterState: "PENDING", createdAt: now }),
     );
   }
+  return { excluded };
+}
 
+async function collectSourceStatusSyncStatements(
+  db: AppDb,
+  input: NormalizedLicense,
+  context: BusinessLicenseUpsertContext | undefined,
+  id: string,
+  now: string,
+  statements: BatchItem<"sqlite">[],
+): Promise<void> {
   if (input.normalizedStatus !== "OPEN") {
     const link = context ? context.link : await db.query.placeSourceLinks.findFirst({ where: eq(placeSourceLinks.businessLicenseId, id) });
     if (link) {
@@ -368,6 +410,16 @@ export async function prepareBusinessLicenseUpsert(db: AppDb, input: NormalizedL
       statements.push(...linkedStatements);
     }
   }
+}
+
+function collectReviewWorkItemStatements(
+  db: AppDb,
+  input: NormalizedLicense,
+  existing: BusinessLicenseUpsertContext["existing"],
+  id: string,
+  now: string,
+  statements: BatchItem<"sqlite">[],
+): void {
   if (!existing && input.normalizedStatus === "OPEN") {
     const item = newReviewWorkItemValues({ businessLicenseId: id, sourceKind: "PUBLIC_DATA", now });
     const decision = classifyLocalDining(input);
@@ -383,14 +435,8 @@ export async function prepareBusinessLicenseUpsert(db: AppDb, input: NormalizedL
       afterState: JSON.stringify({ status: "EXCLUDED", ...decision }), createdAt: now,
     }));
   }
-  const unchanged = existing
-    ? sql`exists(select 1 from business_licenses where id=${id} and updated_at=${existing.updatedAt} and review_status=${existing.reviewStatus})`
-    : sql`not exists(select 1 from business_licenses where source_type=${input.sourceType} and source_management_no=${input.sourceManagementNo})`;
-  const exclusionUnchanged = exclusion
-    ? sql`exists(select 1 from business_license_exclusions where business_license_id=${id} and status=${exclusion.status} and updated_at=${exclusion.updatedAt})`
-    : sql`not exists(select 1 from business_license_exclusions where business_license_id=${id})`;
-  return { id, inserted: !existing, excluded, statements, unchanged: sql`${unchanged} and ${exclusionUnchanged}` };
 }
+
 
 export async function upsertBusinessLicense(db: AppDb, input: NormalizedLicense, now: string) {
   const plan = await prepareBusinessLicenseUpsert(db, input, now);
