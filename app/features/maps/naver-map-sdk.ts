@@ -81,3 +81,13 @@ export function loadNaverMaps(clientId: string, { requireGeocoder = false }: Loa
   });
   return promise;
 }
+
+export function detachMarkers(markers: naver.maps.Marker[]) {
+  markers.forEach((marker) => {
+    try {
+      marker.setMap(null);
+    } catch {
+      // The NAVER SDK can already be torn down while React disposes effects during HMR.
+    }
+  });
+}
