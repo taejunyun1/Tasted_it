@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   isRouteErrorResponse,
   redirect,
-  useFetcher,
   useLocation,
   useNavigation,
   useSearchParams,
@@ -11,7 +10,6 @@ import {
 } from "react-router";
 
 import type { Route } from "./+types/home";
-import type { loader as homeRecommendationLoader } from "./home-recommendations-resource";
 import { HomeCurationPanel } from "../components/map/HomeCurationPanel";
 import { HomeCurationSheet, type HomeSheetSnap } from "../components/map/HomeCurationSheet";
 import { MapExplorerPanel, type BrowseMobileView } from "../components/map/MapExplorerPanel";
@@ -28,8 +26,6 @@ import { getOptionalUser } from "../features/auth/session.server";
 import {
   parseHomeCurationState,
   type HomeCurationMode,
-  type HomeLocationSource,
-  type HomeMapView,
 } from "../features/maps/home-curation-options";
 import { useMapLocationRequest } from "../features/maps/use-map-location-request";
 import { parseMapState } from "../features/maps/map-state";
@@ -41,131 +37,21 @@ import {
   getRegionClusterLevel,
   type RegionCluster,
 } from "../features/maps/region-cluster-policy";
-import type { HomeCurationPage } from "../features/places/home-curation";
-import {
-  encodeHomeRecommendationHistory,
-  readHomeRecommendationHistory,
-  recordHomeRecommendation,
-} from "../features/places/home-curation-history.client";
 import { getHomeCurationPage } from "../features/places/home-curation.server";
+import { useHomeRecommendations } from "../features/places/use-home-recommendations";
 import { getPublicPlaceCounts, getPublicPlacePage, listPublicCategoryGroups } from "../features/places/place.server";
 import { nonLoopbackTempCatalogRedirectPath, publicPlaceBrowseHref, readPublicPlaceBrowse, updatePublicPlaceBrowseSearch } from "../features/places/public-place-browse";
 import { publicPageMeta, resolvePublicOrigin } from "../features/places/public-metadata";
 
-type RecommendationFetcherState = "idle" | "loading" | "submitting";
-
-export function buildRecommendationUrl(
-  mode: HomeCurationMode,
-  bbox: [number, number, number, number],
-  locationSource: HomeLocationSource,
-  requestToken: string,
-  storage: Storage = sessionStorage,
-) {
-  const params = new URLSearchParams({
-    mode,
-    bbox: bbox.join(","),
-    locationSource,
-    requestToken,
-    history: encodeHomeRecommendationHistory(readHomeRecommendationHistory(storage)),
-  });
-  return `/resources/home-recommendations?${params}`;
-}
-
-export function createHomeRecommendationRequestToken(sequence: number) {
-  return `hr-${sequence.toString(36)}-${crypto.randomUUID()}`;
-}
-
-export function beginHomeRecommendationRequest(
-  state: RecommendationFetcherState,
-  requestKey: string,
-): { pendingRequestKey: string; startedRequestKey: string | null } {
-  return {
-    pendingRequestKey: requestKey,
-    startedRequestKey: state === "idle" ? null : requestKey,
-  };
-}
-
-type NullableStringRef = { current: string | null };
-
-export function clearHomeRecommendationRequestLifecycle(input: {
-  pendingRequestKeyRef: NullableStringRef;
-  pendingRequestRouteKeyRef: NullableStringRef;
-  startedRequestKeyRef: NullableStringRef;
-}) {
-  input.pendingRequestKeyRef.current = null;
-  input.pendingRequestRouteKeyRef.current = null;
-  input.startedRequestKeyRef.current = null;
-}
-
-export function getHomeRecommendationRouteKey(input: {
-  view: HomeMapView;
-  mode: HomeCurationMode;
-  bbox: [number, number, number, number];
-  locationSource: HomeLocationSource;
-}) {
-  return [
-    input.view,
-    input.mode,
-    input.bbox.map((value) => value.toFixed(5)).join(","),
-    input.locationSource,
-  ].join("|");
-}
-
-export function isCurrentHomeRecommendationResponse(
-  state: RecommendationFetcherState,
-  response: unknown,
-  requestKey: string | null,
-  startedRequestKey: string | null,
-  requestRouteKey: string | null,
-  currentRouteKey: string,
-): response is { ok: unknown; requestToken: string } {
-  return state === "idle"
-    && Boolean(requestKey)
-    && startedRequestKey === requestKey
-    && Boolean(requestRouteKey)
-    && requestRouteKey === currentRouteKey
-    && typeof response === "object"
-    && response !== null
-    && "ok" in response
-    && "requestToken" in response
-    && response.requestToken === requestKey;
-}
-
-export function getRecordableHomeRecommendation(
-  state: RecommendationFetcherState,
-  response: unknown,
-  requestKey: string | null,
-  startedRequestKey: string | null,
-  lastRecordedRequestKey: string | null,
-  requestRouteKey: string | null,
-  currentRouteKey: string,
-): { requestKey: string; page: HomeCurationPage } | null {
-  if (
-    !isCurrentHomeRecommendationResponse(
-      state,
-      response,
-      requestKey,
-      startedRequestKey,
-      requestRouteKey,
-      currentRouteKey,
-    )
-    || !requestKey
-    || lastRecordedRequestKey === requestKey
-    || response.ok !== true
-    || !("recommendations" in response)
-    || typeof response.recommendations !== "object"
-    || response.recommendations === null
-  ) return null;
-
-  const page = response.recommendations as Partial<HomeCurationPage>;
-  if (
-    page.algorithmVersion !== "home-curation-v2"
-    || (page.status !== "READY" && page.status !== "EMPTY")
-    || !Array.isArray(page.places)
-  ) return null;
-
-  return { requestKey, page: page as HomeCurationPage };
-}
+export {
+  beginHomeRecommendationRequest,
+  buildRecommendationUrl,
+  clearHomeRecommendationRequestLifecycle,
+  createHomeRecommendationRequestToken,
+  getHomeRecommendationRouteKey,
+  getRecordableHomeRecommendation,
+  isCurrentHomeRecommendationResponse,
+} from "../features/places/home-recommendation-lifecycle";
 
 export function meta({ loaderData }: Route.MetaArgs) {
   const title = "Re:Taste — 내 주변 맛 지도";
@@ -265,8 +151,6 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 
 function HomeView({ loaderData, readFailed, viewerKey, onViewerChange }: { loaderData: HomeData; readFailed: boolean; viewerKey: string; onViewerChange: () => void }) {
   const [params, setParams] = useSearchParams();
-  const recommendationFetcher = useFetcher<typeof homeRecommendationLoader>();
-  const [curation, setCuration] = useState(loaderData.curation);
   const [homeSheetSnap, setHomeSheetSnap] = useState<HomeSheetSnap>("half");
   const [mobileBrowseView, setMobileBrowseView] = useState<BrowseMobileView>("map");
   const [mapZoom, setMapZoom] = useState(12);
@@ -278,22 +162,30 @@ function HomeView({ loaderData, readFailed, viewerKey, onViewerChange }: { loade
     `${location.key}:${pendingLocation?.key ?? ""}:${mobileBrowseView}`,
     "위치 권한을 확인한 뒤 다시 시도해주세요.",
   );
-  const [pendingBounds, setPendingBounds] = useState<[number, number, number, number] | null>(null);
-  const requestSequenceRef = useRef(0);
-  const pendingRequestKeyRef = useRef<string | null>(null);
-  const pendingRequestRouteKeyRef = useRef<string | null>(null);
-  const startedRequestKeyRef = useRef<string | null>(null);
-  const lastRecordedRequestKeyRef = useRef<string | null>(null);
-  const lastRecordedLoaderCurationRef = useRef<HomeCurationPage | null>(null);
   const liveSearch = `?${params.toString()}`;
   const liveMapState = parseMapState(liveSearch);
   const liveHomeState = parseHomeCurationState(liveSearch);
   const previousHomeViewRef = useRef(liveHomeState.view);
-  const currentRecommendationRouteKey = getHomeRecommendationRouteKey({
-    view: liveHomeState.view,
-    mode: liveHomeState.mode,
-    bbox: liveMapState.bbox,
-    locationSource: liveHomeState.locationSource,
+  const {
+    curation,
+    pendingBounds,
+    setPendingBounds,
+    loadRecommendations,
+    clearRecommendationLifecycle,
+    recommendationPending,
+    recommendationError,
+    viewerChanged,
+  } = useHomeRecommendations({
+    loaderCuration: loaderData.curation,
+    loaderView: loaderData.view,
+    viewerKey,
+    onViewerChange,
+    route: {
+      view: liveHomeState.view,
+      mode: liveHomeState.mode,
+      bbox: liveMapState.bbox,
+      locationSource: liveHomeState.locationSource,
+    },
   });
   const isCurated = readFailed ? loaderData.view === "curated" : liveHomeState.view === "curated";
   const browseSearch = readFailed ? loaderData.search : liveSearch;
@@ -311,92 +203,12 @@ function HomeView({ loaderData, readFailed, viewerKey, onViewerChange }: { loade
   const markerRanks = useMemo(() => Object.fromEntries(
     (isCurated ? activeCuration?.places ?? [] : []).map((place) => [place.id, place.rank]),
   ), [activeCuration, isCurated]);
-  const recommendationResponseIsCurrent = isCurrentHomeRecommendationResponse(
-    recommendationFetcher.state,
-    recommendationFetcher.data,
-    pendingRequestKeyRef.current,
-    startedRequestKeyRef.current,
-    pendingRequestRouteKeyRef.current,
-    currentRecommendationRouteKey,
-  );
-  const recommendationError = recommendationResponseIsCurrent
-    && recommendationFetcher.data
-    && !recommendationFetcher.data.ok
-    ? recommendationFetcher.data.message
-    : null;
-  const viewerChanged = recommendationResponseIsCurrent && recommendationFetcher.data?.ok === true
-    && recommendationFetcher.data.mapViewerKey !== viewerKey;
-
-  useEffect(() => {
-    if (viewerChanged) onViewerChange();
-  }, [viewerChanged, onViewerChange]);
-
-  useEffect(() => {
-    if (!loaderData.curation) return;
-    setCuration(loaderData.curation);
-    if (lastRecordedLoaderCurationRef.current !== loaderData.curation) {
-      recordHomeRecommendation(sessionStorage, loaderData.curation);
-      lastRecordedLoaderCurationRef.current = loaderData.curation;
-    }
-  }, [loaderData.curation]);
-
   useEffect(() => {
     if (previousHomeViewRef.current === "browse" && liveHomeState.view === "curated") {
       setHomeSheetSnap("half");
     }
     previousHomeViewRef.current = liveHomeState.view;
   }, [liveHomeState.view]);
-
-  useEffect(() => {
-    setPendingBounds(null);
-    clearHomeRecommendationRequestLifecycle({
-      pendingRequestKeyRef,
-      pendingRequestRouteKeyRef,
-      startedRequestKeyRef,
-    });
-  }, [loaderData.curation, loaderData.view]);
-
-  useEffect(() => {
-    if (
-      !pendingRequestRouteKeyRef.current
-      || pendingRequestRouteKeyRef.current === currentRecommendationRouteKey
-    ) return;
-
-    clearHomeRecommendationRequestLifecycle({
-      pendingRequestKeyRef,
-      pendingRequestRouteKeyRef,
-      startedRequestKeyRef,
-    });
-  }, [currentRecommendationRouteKey]);
-
-  useEffect(() => {
-    if (viewerChanged) return;
-    if (recommendationFetcher.state !== "idle") {
-      startedRequestKeyRef.current = pendingRequestKeyRef.current;
-      return;
-    }
-
-    const completed = getRecordableHomeRecommendation(
-      recommendationFetcher.state,
-      recommendationFetcher.data,
-      pendingRequestKeyRef.current,
-      startedRequestKeyRef.current,
-      lastRecordedRequestKeyRef.current,
-      pendingRequestRouteKeyRef.current,
-      currentRecommendationRouteKey,
-    );
-    if (!completed) return;
-
-    setCuration(completed.page);
-    setPendingBounds(null);
-    recordHomeRecommendation(sessionStorage, completed.page);
-    lastRecordedRequestKeyRef.current = completed.requestKey;
-    clearHomeRecommendationRequestLifecycle({
-      pendingRequestKeyRef,
-      pendingRequestRouteKeyRef,
-      startedRequestKeyRef,
-    });
-  }, [currentRecommendationRouteKey, recommendationFetcher.data, recommendationFetcher.state, viewerChanged]);
 
   useEffect(() => {
     const curationMatchesUrl = !isCurated || activeCuration?.mode === liveHomeState.mode;
@@ -418,24 +230,6 @@ function HomeView({ loaderData, readFailed, viewerKey, onViewerChange }: { loade
     return () => viewport.removeEventListener("change", restoreDesktop);
   }, [mobileBrowseView]);
 
-  const loadRecommendations = (
-    mode: HomeCurationMode,
-    bbox: [number, number, number, number],
-    source: HomeLocationSource,
-  ) => {
-    const requestKey = createHomeRecommendationRequestToken(++requestSequenceRef.current);
-    const requestUrl = buildRecommendationUrl(mode, bbox, source, requestKey);
-    const lifecycle = beginHomeRecommendationRequest(recommendationFetcher.state, requestKey);
-    pendingRequestKeyRef.current = lifecycle.pendingRequestKey;
-    pendingRequestRouteKeyRef.current = getHomeRecommendationRouteKey({
-      view: "curated",
-      mode,
-      bbox,
-      locationSource: source,
-    });
-    startedRequestKeyRef.current = lifecycle.startedRequestKey;
-    void recommendationFetcher.load(requestUrl);
-  };
   const setSearch = (change: Parameters<typeof updateMapSearch>[1], preventScrollReset = false) => {
     setParams((current) => (isCurated ? updateMapSearch : updatePublicPlaceBrowseSearch)(current, change), { replace: true, preventScrollReset });
   };
@@ -481,12 +275,7 @@ function HomeView({ loaderData, readFailed, viewerKey, onViewerChange }: { loade
     loadRecommendations(liveHomeState.mode, pendingBounds, "map_center");
   };
   const browseAll = () => {
-    setPendingBounds(null);
-    clearHomeRecommendationRequestLifecycle({
-      pendingRequestKeyRef,
-      pendingRequestRouteKeyRef,
-      startedRequestKeyRef,
-    });
+    clearRecommendationLifecycle();
     setParams((current) => {
       const next = new URLSearchParams(current);
       next.set("view", "browse");
@@ -495,13 +284,8 @@ function HomeView({ loaderData, readFailed, viewerKey, onViewerChange }: { loade
     });
   };
   const returnToCuration = () => {
-    setPendingBounds(null);
+    clearRecommendationLifecycle();
     setHomeSheetSnap("half");
-    clearHomeRecommendationRequestLifecycle({
-      pendingRequestKeyRef,
-      pendingRequestRouteKeyRef,
-      startedRequestKeyRef,
-    });
     setParams((current) => {
       const next = new URLSearchParams(current);
       next.delete("view");
@@ -538,7 +322,7 @@ function HomeView({ loaderData, readFailed, viewerKey, onViewerChange }: { loade
     page: activeCuration,
     selectedPlaceId: selectedPlace?.id ?? null,
     mode: liveHomeState.mode,
-    pending: recommendationFetcher.state !== "idle",
+    pending: recommendationPending,
     error: recommendationError,
     onModeChange: setMode,
     onSelect: (id: string) => setSearch({ selected: id }),

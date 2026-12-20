@@ -174,9 +174,11 @@ describe("home curated route", () => {
   it("리소스 fetcher·대기 bbox·번호 마커·전체보기 복귀 동작을 연결한다", () => {
     const source = readFileSync("app/routes/home.tsx", "utf8");
 
-    expect(source).toContain('import type { loader as homeRecommendationLoader } from "./home-recommendations-resource"');
-    expect(source).toContain("useFetcher<typeof homeRecommendationLoader>");
-    expect(source).toContain("/resources/home-recommendations");
+    const hookSource = readFileSync("app/features/places/use-home-recommendations.ts", "utf8");
+    const lifecycleSource = readFileSync("app/features/places/home-recommendation-lifecycle.ts", "utf8");
+    expect(hookSource).toContain('import type { loader as homeRecommendationLoader } from "../../routes/home-recommendations-resource"');
+    expect(hookSource).toContain("useFetcher<typeof homeRecommendationLoader>");
+    expect(lifecycleSource).toContain("/resources/home-recommendations");
     expect(source).toContain("onPendingBounds={isCurated ? setPendingBounds : setBounds}");
     expect(source).toContain("이 지역 다시 추천");
     expect(source).toContain("markerRanks={markerRanks}");
@@ -263,9 +265,10 @@ describe("home curated route", () => {
 
     const source = readFileSync("app/routes/home.tsx", "utf8");
 
-    expect(source).toMatch(/const browseAll = \(\) => \{\s*setPendingBounds\(null\)/);
-    expect(source).toMatch(/const returnToCuration = \(\) => \{\s*setPendingBounds\(null\)/);
-    expect(source).toMatch(/useEffect\(\(\) => \{[\s\S]*?setPendingBounds\(null\);[\s\S]*?clearHomeRecommendationRequestLifecycle\([\s\S]*?\);[\s\S]*?\}, \[loaderData\.curation, loaderData\.view\]\)/);
+    expect(source).toMatch(/const browseAll = \(\) => \{\s*clearRecommendationLifecycle\(\)/);
+    expect(source).toMatch(/const returnToCuration = \(\) => \{\s*clearRecommendationLifecycle\(\)/);
+    const hookSource = readFileSync("app/features/places/use-home-recommendations.ts", "utf8");
+    expect(hookSource).toMatch(/useEffect\(\(\) => \{[\s\S]*?setPendingBounds\(null\);[\s\S]*?clearHomeRecommendationRequestLifecycle\([\s\S]*?\);[\s\S]*?\}, \[loaderCuration, loaderView\]\)/);
   });
 
   it("완료된 v2 정상 응답만 요청별 한 번 기록 대상으로 고른다", async () => {
@@ -589,14 +592,21 @@ describe("home curated route", () => {
   it("모드 변경·위치·지역·명시적 재시도만 현재 세션 이력을 보내며 hydration은 재요청하지 않는다", () => {
     const source = readFileSync("app/routes/home.tsx", "utf8");
 
-    expect(source).toContain("readHomeRecommendationHistory");
-    expect(source).toContain("encodeHomeRecommendationHistory");
-    expect(source).toContain("recordHomeRecommendation");
-    expect(source).toContain("lastRecordedRequestKeyRef");
-    expect(source).toContain("pendingRequestRouteKeyRef");
-    expect(source).toContain("beginHomeRecommendationRequest(");
-    expect(source).toContain("createHomeRecommendationRequestToken(++requestSequenceRef.current)");
-    expect(source).toContain("buildRecommendationUrl(mode, bbox, source, requestKey)");
+    const hookSource = readFileSync("app/features/places/use-home-recommendations.ts", "utf8");
+    const lifecycleSource = readFileSync("app/features/places/home-recommendation-lifecycle.ts", "utf8");
+    expect(lifecycleSource).toContain("readHomeRecommendationHistory");
+    expect(lifecycleSource).toContain("encodeHomeRecommendationHistory");
+    expect(hookSource).toContain("recordHomeRecommendation");
+    expect(hookSource).toContain("lastRecordedRequestKeyRef");
+    expect(hookSource).toContain("pendingRequestRouteKeyRef");
+    expect(hookSource).toContain("beginHomeRecommendationRequest(");
+    expect(hookSource).toContain("createHomeRecommendationRequestToken(++requestSequenceRef.current)");
+    expect(hookSource).toContain("buildRecommendationUrl(mode, bbox, source, requestKey)");
+    expect(hookSource).not.toMatch(/useEffect\(\(\) => \{\s*loadRecommendations/);
+    expect(hookSource).not.toContain("localStorage");
+    expect(hookSource).not.toContain("document.cookie");
+    expect(lifecycleSource).not.toContain("localStorage");
+    expect(lifecycleSource).not.toContain("document.cookie");
     expect(source).toContain('loadRecommendations(mode, liveMapState.bbox, liveHomeState.locationSource)');
     expect(source).toContain('loadRecommendations(liveHomeState.mode, result.bbox, "gps")');
     expect(source).toContain('loadRecommendations(liveHomeState.mode, pendingBounds, "map_center")');
