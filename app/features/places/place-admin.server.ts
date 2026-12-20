@@ -264,15 +264,15 @@ function nextRecallItem(payload: Payload, now: string) {
   return Object.fromEntries(Object.keys(getTableColumns(schema.placeReviewWorkItems)).map((key) => [key, defaults[key as keyof typeof defaults] ?? null]));
 }
 function targets(rows: PlaceSnapshot, payload: Pick<Payload, "command" | "targetId">): PlaceAdminView["targets"] {
-  const make = (id: string, role: "TARGET" | "SOURCE" | "PLACE", afterStatus?: string) => {
+  const buildTargetView = (id: string, role: "TARGET" | "SOURCE" | "PLACE", afterStatus?: string) => {
     const row = first(rows, "places", id);
     const source = first(rows, "licenses");
     return { id, role, name: String(row?.name ?? source?.businessName ?? "대상 확인 불가"), address: String(row?.address ?? source?.roadAddress ?? source?.lotAddress ?? ""),
       status: String(row?.status ?? "NEW"), afterStatus: afterStatus ?? String(row?.status ?? "NEW") };
   };
-  if (payload.command.change === "MERGE") return [make(payload.targetId, "TARGET"), make(payload.command.sourcePlaceId, "SOURCE", "HIDDEN")];
-  if (payload.command.change === "LINK_EXISTING") return [make(payload.targetId, "PLACE")];
-  return [make(payload.targetId, "PLACE", payload.command.change === "RECALL" ? "HIDDEN" : "PUBLISHED")];
+  if (payload.command.change === "MERGE") return [buildTargetView(payload.targetId, "TARGET"), buildTargetView(payload.command.sourcePlaceId, "SOURCE", "HIDDEN")];
+  if (payload.command.change === "LINK_EXISTING") return [buildTargetView(payload.targetId, "PLACE")];
+  return [buildTargetView(payload.targetId, "PLACE", payload.command.change === "RECALL" ? "HIDDEN" : "PUBLISHED")];
 }
 export async function getPlaceAdminOperation(db: D1Database, input: Caller & { operationId: string }): Promise<PlaceAdminView> {
   const operation = await getVerifiedAdminOperation(db, { ...input, kind: "PLACE_ADMIN_CHANGE" });
