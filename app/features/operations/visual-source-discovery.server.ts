@@ -485,7 +485,175 @@ function stopImmediately(error: unknown) {
     || code === "NAVER_ACCOUNTING_UNAVAILABLE";
 }
 
-export async function runVisualSourceDiscovery(db: AppDb, input: {
+async function scanKakaoImageContent(row: DiscoveryRow, item: VisualSourceDiscoveryItem, input: VisualSourceDiscoveryInput, licenseAddress: string) {
+  if (!input.kakaoImageSearch) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
+  const query = isRelaxedContentScan(input.kakaoStrategy) ? visualBlogRelaxedQuery(row.businessName, licenseAddress) : visualBlogQuery(row.businessName, licenseAddress);
+  const imageResults = await input.kakaoImageSearch({ query });
+  item.imageCandidates = imageResults.documents.slice(0, 5).filter((document) => document.imageUrl.startsWith("https://") && document.docUrl.startsWith("https://")).map((document) => ({
+    docUrl: document.docUrl,
+    imageUrl: document.imageUrl,
+    siteName: document.displaySitename,
+    collection: document.collection,
+    width: document.width,
+    height: document.height,
+    datetime: document.datetime,
+  }));
+  item.scanDiagnostics = {
+    providerResults: imageResults.documents.length,
+    resultHosts: [...new Set(imageResults.documents.slice(0, 10).map((document) => { try { return new URL(document.docUrl).hostname.toLowerCase(); } catch { return "invalid"; } }))].slice(0, 6),
+    resultSample: imageResults.documents.slice(0, 3).map((document) => ({ title: `[${document.collection}] ${document.displaySitename}`.slice(0, 80), link: document.docUrl.slice(0, 120) })),
+  };
+  item.status = "NO_MATCH";
+}
+
+async function scanKakaoTextContent(row: DiscoveryRow, item: VisualSourceDiscoveryItem, input: VisualSourceDiscoveryInput, licenseAddress: string) {
+  const contentSearch = isKakaoCafeScan(input.kakaoStrategy) ? input.kakaoCafeSearch : isKakaoVclipScan(input.kakaoStrategy) ? input.kakaoVclipSearch : input.kakaoBlogSearch;
+  if (!contentSearch) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
+  const query = isRelaxedContentScan(input.kakaoStrategy) ? visualBlogRelaxedQuery(row.businessName, licenseAddress) : visualBlogQuery(row.businessName, licenseAddress);
+  const providerResults = await contentSearch({ query });
+  const candidates = providerResults.documents.map((candidate) => ({
+    title: candidate.title,
+    link: candidate.url,
+    description: candidate.contents,
+    postdate: candidate.datetime.slice(0, 10).replaceAll("-", ""),
+    thumbnailUrl: httpsKakaoThumbnailUrl(candidate.thumbnail),
+  }));
+  const matched = matchNaverBlogVisualPost({
+    businessName: row.businessName,
+    address: licenseAddress,
+    candidates,
+    allowGeneralBlogHosts: true,
+  });
+  item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
+  item.blogCandidates = matched.blogCandidates;
+  item.scanDiagnostics = {
+    providerResults: candidates.length,
+    resultHosts: [...new Set(candidates.slice(0, 10).map((c) => { try { return new URL(c.link).hostname.toLowerCase(); } catch { return "invalid"; } }))].slice(0, 6),
+    resultSample: candidates.slice(0, 3).map((c) => ({ title: c.title.slice(0, 80), link: c.link.slice(0, 120) })),
+  };
+  if (matched.candidate) {
+    item.naverName = matched.candidate.candidate.title;
+    item.naverAddress = null;
+    item.naverCategory = isKakaoCafeScan(input.kakaoStrategy) ? "KAKAO_CAFE" : isKakaoVclipScan(input.kakaoStrategy) ? "KAKAO_VCLIP" : "KAKAO_BLOG";
+    item.evidenceCodes = isKakaoCafeScan(input.kakaoStrategy) ? ["KAKAO_CAFE_EXACT_NAME", "KAKAO_CAFE_EXACT_ADDRESS"] : isKakaoVclipScan(input.kakaoStrategy) ? ["KAKAO_VCLIP_EXACT_NAME", "KAKAO_VCLIP_EXACT_ADDRESS"] : ["KAKAO_BLOG_EXACT_NAME", "KAKAO_BLOG_EXACT_ADDRESS"];
+    if (matched.status === "VERIFIED" && matched.candidate.canonicalUrl) {
+      item.status = "MATCHED";
+      item.photoUrl = matched.candidate.canonicalUrl;
+    }
+  }
+}
+
+async function scanKakaoPlace(row: DiscoveryRow, item: VisualSourceDiscoveryItem, input: VisualSourceDiscoveryInput, licenseAddress: string) {
+  if (!input.kakaoSearch || row.licenseLatitude == null || row.licenseLongitude == null) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
+  let documents: KakaoPlaceCandidate[];
+  if (input.kakaoStrategy === "category") {
+    const responses: KakaoPlaceSearchResult[] = [];
+    for (const categoryGroupCode of ["FD6", "CE7"] as const) {
+      responses.push(await input.kakaoSearch({
+        query: row.businessName,
+        categoryGroupCode,
+        longitude: row.licenseLongitude,
+        latitude: row.licenseLatitude,
+        radius: 150,
+        includePlaceUrl: true,
+      }));
+    }
+    const byId = new Map<string, KakaoPlaceCandidate>();
+    for (const candidate of responses.flatMap((response) => response.documents)) {
+      if (!byId.has(candidate.id)) byId.set(candidate.id, candidate);
+    }
+    documents = [...byId.values()];
+  } else {
+    const wideKeyword = input.kakaoStrategy === "keyword-wide";
+    documents = (await input.kakaoSearch({
+      query: row.businessName,
+      longitude: row.licenseLongitude,
+      latitude: row.licenseLatitude,
+      radius: wideKeyword ? 1_000 : 300,
+      size: wideKeyword ? 15 : undefined,
+      includePlaceUrl: true,
+    })).documents;
+  }
+  const matched = matchKakaoVisualPlace({
+    businessName: row.businessName,
+    address: licenseAddress,
+    latitude: row.licenseLatitude,
+    longitude: row.licenseLongitude,
+    candidates: documents,
+    allowContainedName: input.kakaoStrategy === "category",
+  });
+  item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
+  item.evidenceCodes = matched.evidenceCodes;
+  item.reviewCandidates = matched.reviewCandidates;
+  if (matched.candidate) {
+    item.naverName = matched.candidate.name;
+    item.naverAddress = matched.candidate.roadAddress || matched.candidate.address;
+    item.naverCategory = matched.candidate.categoryGroupCode;
+    item.kakaoPlaceId = matched.candidate.id;
+    const photoUrl = kakaoCanonicalPlaceUrl(matched.candidate);
+    if (matched.status === "VERIFIED" && photoUrl) {
+      item.status = "MATCHED";
+      item.photoUrl = photoUrl;
+    }
+  }
+}
+
+async function scanNaverBlogContent(row: DiscoveryRow, item: VisualSourceDiscoveryItem, input: VisualSourceDiscoveryInput, licenseAddress: string) {
+  if (!input.naverBlogSearch) throw new NaverLocalSearchError("NAVER_LOCAL_SEARCH_UNAVAILABLE");
+  const providerResults = await input.naverBlogSearch({
+    businessName: row.businessName,
+    address: licenseAddress,
+    regionCode: row.regionCode,
+  }, { source: "VISUAL_SOURCE_DISCOVERY" });
+  const matched = matchNaverBlogVisualPost({ businessName: row.businessName, address: licenseAddress, candidates: providerResults });
+  item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
+  item.blogCandidates = matched.blogCandidates;
+  item.scanDiagnostics = {
+    providerResults: providerResults.length,
+    resultHosts: [...new Set(providerResults.slice(0, 10).map((c) => { try { return new URL(c.link).hostname.toLowerCase(); } catch { return "invalid"; } }))].slice(0, 6),
+    resultSample: providerResults.slice(0, 3).map((c) => ({ title: c.title.slice(0, 80), link: c.link.slice(0, 120) })),
+  };
+  if (matched.candidate) {
+    item.naverName = matched.candidate.candidate.title;
+    item.naverAddress = null;
+    item.naverCategory = "NAVER_BLOG";
+    item.evidenceCodes = ["NAVER_BLOG_EXACT_NAME", "NAVER_BLOG_EXACT_ADDRESS"];
+    if (matched.status === "VERIFIED" && matched.candidate.canonicalUrl) {
+      item.status = "MATCHED";
+      item.photoUrl = matched.candidate.canonicalUrl;
+    }
+  }
+}
+
+async function scanNaverLocalPlace(row: DiscoveryRow, item: VisualSourceDiscoveryItem, input: VisualSourceDiscoveryInput, licenseAddress: string) {
+  const providerResults = await input.adapter.search({
+    businessName: row.businessName,
+    address: licenseAddress,
+    regionCode: row.regionCode,
+  }, { source: "VISUAL_SOURCE_DISCOVERY" });
+  const matched = matchNaverLocalPlace({
+    businessName: row.businessName,
+    address: licenseAddress,
+    latitude: row.licenseLatitude,
+    longitude: row.licenseLongitude,
+    regionCode: row.regionCode,
+    results: providerResults,
+  });
+  item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
+  item.evidenceCodes = matched.evidenceCodes;
+  if (matched.result) {
+    item.naverName = matched.result.name;
+    item.naverAddress = matched.result.address;
+    item.naverCategory = matched.result.category;
+    item.naverPlaceId = naverPlaceIdFromLink(matched.result.link);
+    if (matched.status === "VERIFIED" && item.naverPlaceId) {
+      item.status = "MATCHED";
+      item.photoUrl = naverPhotoSourceUrl(item.naverPlaceId);
+    }
+  }
+}
+
+type VisualSourceDiscoveryInput = {
   placeIds: string[];
   now: string;
   adapter: NaverLocalSearchAdapter;
@@ -498,7 +666,9 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
   kakaoImageSearch?: (input: { query: string }) => Promise<{ documents: KakaoImageCandidate[] }>;
   naverStrategy?: "local" | "blog";
   naverBlogSearch?: NaverBlogSearch;
-}) {
+};
+
+export async function runVisualSourceDiscovery(db: AppDb, input: VisualSourceDiscoveryInput) {
   const provider = input.provider ?? "NAVER";
   const placeIds = [...new Set(input.placeIds)];
   const rows = placeIds.length ? await db.select({
@@ -584,166 +754,14 @@ export async function runVisualSourceDiscovery(db: AppDb, input: {
 
     try {
       if (provider === "KAKAO" && isKakaoContentScan(input.kakaoStrategy)) {
-        if (isKakaoImageScan(input.kakaoStrategy)) {
-          if (!input.kakaoImageSearch) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
-          const query = isRelaxedContentScan(input.kakaoStrategy) ? visualBlogRelaxedQuery(row.businessName, licenseAddress) : visualBlogQuery(row.businessName, licenseAddress);
-          const imageResults = await input.kakaoImageSearch({ query });
-          item.imageCandidates = imageResults.documents.slice(0, 5).filter((document) => document.imageUrl.startsWith("https://") && document.docUrl.startsWith("https://")).map((document) => ({
-            docUrl: document.docUrl,
-            imageUrl: document.imageUrl,
-            siteName: document.displaySitename,
-            collection: document.collection,
-            width: document.width,
-            height: document.height,
-            datetime: document.datetime,
-          }));
-          item.scanDiagnostics = {
-            providerResults: imageResults.documents.length,
-            resultHosts: [...new Set(imageResults.documents.slice(0, 10).map((document) => { try { return new URL(document.docUrl).hostname.toLowerCase(); } catch { return "invalid"; } }))].slice(0, 6),
-            resultSample: imageResults.documents.slice(0, 3).map((document) => ({ title: `[${document.collection}] ${document.displaySitename}`.slice(0, 80), link: document.docUrl.slice(0, 120) })),
-          };
-          item.status = "NO_MATCH";
-          results.push(item);
-          continue;
-        }
-        const contentSearch = isKakaoCafeScan(input.kakaoStrategy) ? input.kakaoCafeSearch : isKakaoVclipScan(input.kakaoStrategy) ? input.kakaoVclipSearch : input.kakaoBlogSearch;
-        if (!contentSearch) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
-        const query = isRelaxedContentScan(input.kakaoStrategy) ? visualBlogRelaxedQuery(row.businessName, licenseAddress) : visualBlogQuery(row.businessName, licenseAddress);
-        const providerResults = await contentSearch({ query });
-        const candidates = providerResults.documents.map((candidate) => ({
-          title: candidate.title,
-          link: candidate.url,
-          description: candidate.contents,
-          postdate: candidate.datetime.slice(0, 10).replaceAll("-", ""),
-          thumbnailUrl: httpsKakaoThumbnailUrl(candidate.thumbnail),
-        }));
-        const matched = matchNaverBlogVisualPost({
-          businessName: row.businessName,
-          address: licenseAddress,
-          candidates,
-          allowGeneralBlogHosts: true,
-        });
-        item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
-        item.blogCandidates = matched.blogCandidates;
-        item.scanDiagnostics = {
-          providerResults: candidates.length,
-          resultHosts: [...new Set(candidates.slice(0, 10).map((c) => { try { return new URL(c.link).hostname.toLowerCase(); } catch { return "invalid"; } }))].slice(0, 6),
-          resultSample: candidates.slice(0, 3).map((c) => ({ title: c.title.slice(0, 80), link: c.link.slice(0, 120) })),
-        };
-        if (matched.candidate) {
-          item.naverName = matched.candidate.candidate.title;
-          item.naverAddress = null;
-          item.naverCategory = isKakaoCafeScan(input.kakaoStrategy) ? "KAKAO_CAFE" : isKakaoVclipScan(input.kakaoStrategy) ? "KAKAO_VCLIP" : "KAKAO_BLOG";
-          item.evidenceCodes = isKakaoCafeScan(input.kakaoStrategy) ? ["KAKAO_CAFE_EXACT_NAME", "KAKAO_CAFE_EXACT_ADDRESS"] : isKakaoVclipScan(input.kakaoStrategy) ? ["KAKAO_VCLIP_EXACT_NAME", "KAKAO_VCLIP_EXACT_ADDRESS"] : ["KAKAO_BLOG_EXACT_NAME", "KAKAO_BLOG_EXACT_ADDRESS"];
-          if (matched.status === "VERIFIED" && matched.candidate.canonicalUrl) {
-            item.status = "MATCHED";
-            item.photoUrl = matched.candidate.canonicalUrl;
-          }
-        }
+        if (isKakaoImageScan(input.kakaoStrategy)) await scanKakaoImageContent(row, item, input, licenseAddress);
+        else await scanKakaoTextContent(row, item, input, licenseAddress);
       } else if (provider === "KAKAO") {
-        if (!input.kakaoSearch || row.licenseLatitude == null || row.licenseLongitude == null) throw new KakaoLocalError("KAKAO_REQUEST_INVALID");
-        let documents: KakaoPlaceCandidate[];
-        if (input.kakaoStrategy === "category") {
-          const responses: KakaoPlaceSearchResult[] = [];
-          for (const categoryGroupCode of ["FD6", "CE7"] as const) {
-            responses.push(await input.kakaoSearch({
-              query: row.businessName,
-              categoryGroupCode,
-              longitude: row.licenseLongitude,
-              latitude: row.licenseLatitude,
-              radius: 150,
-              includePlaceUrl: true,
-            }));
-          }
-          const byId = new Map<string, KakaoPlaceCandidate>();
-          for (const candidate of responses.flatMap((response) => response.documents)) {
-            if (!byId.has(candidate.id)) byId.set(candidate.id, candidate);
-          }
-          documents = [...byId.values()];
-        } else {
-          const wideKeyword = input.kakaoStrategy === "keyword-wide";
-          documents = (await input.kakaoSearch({
-            query: row.businessName,
-            longitude: row.licenseLongitude,
-            latitude: row.licenseLatitude,
-            radius: wideKeyword ? 1_000 : 300,
-            size: wideKeyword ? 15 : undefined,
-            includePlaceUrl: true,
-          })).documents;
-        }
-        const matched = matchKakaoVisualPlace({
-          businessName: row.businessName,
-          address: licenseAddress,
-          latitude: row.licenseLatitude,
-          longitude: row.licenseLongitude,
-          candidates: documents,
-          allowContainedName: input.kakaoStrategy === "category",
-        });
-        item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
-        item.evidenceCodes = matched.evidenceCodes;
-        item.reviewCandidates = matched.reviewCandidates;
-        if (matched.candidate) {
-          item.naverName = matched.candidate.name;
-          item.naverAddress = matched.candidate.roadAddress || matched.candidate.address;
-          item.naverCategory = matched.candidate.categoryGroupCode;
-          item.kakaoPlaceId = matched.candidate.id;
-          const photoUrl = kakaoCanonicalPlaceUrl(matched.candidate);
-          if (matched.status === "VERIFIED" && photoUrl) {
-            item.status = "MATCHED";
-            item.photoUrl = photoUrl;
-          }
-        }
+        await scanKakaoPlace(row, item, input, licenseAddress);
       } else if (input.naverStrategy === "blog") {
-        if (!input.naverBlogSearch) throw new NaverLocalSearchError("NAVER_LOCAL_SEARCH_UNAVAILABLE");
-        const providerResults = await input.naverBlogSearch({
-          businessName: row.businessName,
-          address: licenseAddress,
-          regionCode: row.regionCode,
-        }, { source: "VISUAL_SOURCE_DISCOVERY" });
-        const matched = matchNaverBlogVisualPost({ businessName: row.businessName, address: licenseAddress, candidates: providerResults });
-        item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
-        item.blogCandidates = matched.blogCandidates;
-        item.scanDiagnostics = {
-          providerResults: providerResults.length,
-          resultHosts: [...new Set(providerResults.slice(0, 10).map((c) => { try { return new URL(c.link).hostname.toLowerCase(); } catch { return "invalid"; } }))].slice(0, 6),
-          resultSample: providerResults.slice(0, 3).map((c) => ({ title: c.title.slice(0, 80), link: c.link.slice(0, 120) })),
-        };
-        if (matched.candidate) {
-          item.naverName = matched.candidate.candidate.title;
-          item.naverAddress = null;
-          item.naverCategory = "NAVER_BLOG";
-          item.evidenceCodes = ["NAVER_BLOG_EXACT_NAME", "NAVER_BLOG_EXACT_ADDRESS"];
-          if (matched.status === "VERIFIED" && matched.candidate.canonicalUrl) {
-            item.status = "MATCHED";
-            item.photoUrl = matched.candidate.canonicalUrl;
-          }
-        }
+        await scanNaverBlogContent(row, item, input, licenseAddress);
       } else {
-        const providerResults = await input.adapter.search({
-          businessName: row.businessName,
-          address: licenseAddress,
-          regionCode: row.regionCode,
-        }, { source: "VISUAL_SOURCE_DISCOVERY" });
-        const matched = matchNaverLocalPlace({
-          businessName: row.businessName,
-          address: licenseAddress,
-          latitude: row.licenseLatitude,
-          longitude: row.licenseLongitude,
-          regionCode: row.regionCode,
-          results: providerResults,
-        });
-        item.status = matched.status === "VERIFIED" ? "NO_PLACE_LINK" : matched.status;
-        item.evidenceCodes = matched.evidenceCodes;
-        if (matched.result) {
-          item.naverName = matched.result.name;
-          item.naverAddress = matched.result.address;
-          item.naverCategory = matched.result.category;
-          item.naverPlaceId = naverPlaceIdFromLink(matched.result.link);
-          if (matched.status === "VERIFIED" && item.naverPlaceId) {
-            item.status = "MATCHED";
-            item.photoUrl = naverPhotoSourceUrl(item.naverPlaceId);
-          }
-        }
+        await scanNaverLocalPlace(row, item, input, licenseAddress);
       }
       results.push(item);
     } catch (error) {
