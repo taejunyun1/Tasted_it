@@ -1543,7 +1543,7 @@ small{
 }
 
 /* Touch primary targets meet the 44px bar on coarse pointers while desktop keeps compact density. */
-@media(pointer:coarse){
+@media(pointer:coarse),(max-width:1024px){
   .home-curation-modes button,
   .home-curation-locate{
     min-height:var(--control-height);
