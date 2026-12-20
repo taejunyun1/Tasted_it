@@ -4,6 +4,7 @@ import { reviewedPlacePhotoOriginal } from "../../app/features/poi-media/photo-o
 
 const card = readFileSync("app/components/places/PlaceCard.tsx", "utf8");
 const server = readFileSync("app/features/places/place.server.ts", "utf8");
+const registry = readFileSync("app/features/poi-media/photo-original-sources.ts", "utf8");
 
 describe("place card registry visual fallback", () => {
   it("resolves registry image urls for places without hero images in the shared public assembly", () => {
@@ -36,5 +37,12 @@ describe("place card registry visual fallback", () => {
       address: "전남광주 동구 양림로 120 (학동)",
     });
     expect(embedOnly?.embed).toBeUndefined();
+  });
+
+  it("indexes reviewed sources instead of scanning the full registry for every card", () => {
+    expect(registry).toContain("REVIEWED_SOURCE_BY_KEY");
+    expect(registry).toContain("ADDITIONAL_REVIEWED_SOURCES_BY_KEY");
+    expect(registry).not.toContain("REVIEWED_SOURCES.find");
+    expect(registry).not.toContain("for (const extra of ADDITIONAL_REVIEWED_SOURCES)");
   });
 });

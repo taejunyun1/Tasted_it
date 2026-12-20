@@ -1,22 +1,11 @@
-type PlaceIdentity = { id: string; name: string; address: string };
+import type { PlaceIdentity, PlacePhotoOriginalSource, PlaceVisualFlags } from "./place-visual-policy";
 
-export type PlacePhotoOriginalSource = {
-  url: string;
-  publisher: string;
-  disclosure?: string;
-  imageUrl?: string;
-  extraImageUrls?: readonly string[];
-  mediaKind?: "video";
-  embed?: { provider: "threads" | "youtube"; url: string };
-};
-export type PlaceVisualFlags = { threads?: string; youtube?: string };
+export { allowsPlaceVisualFrames } from "./place-visual-policy";
+export type { PlacePhotoOriginalSource, PlaceVisualFlags } from "./place-visual-policy";
+
 type ReviewedSource = PlaceIdentity & PlacePhotoOriginalSource & {
   fallback?: Omit<PlacePhotoOriginalSource, "embed">;
 };
-
-export function allowsPlaceVisualFrames(pathname: string) {
-  return pathname === "/" || /^\/(?:places|maps)(?:\/|$)/u.test(pathname);
-}
 
 const REVIEWED_SOURCES: readonly ReviewedSource[] = [
   {
@@ -2099,6 +2088,21 @@ const ADDITIONAL_REVIEWED_SOURCES: readonly ReviewedSource[] = [
   },
 ];
 
+const sourceKey = ({ id, name, address }: PlaceIdentity) => `${id}\u0000${name}\u0000${address}`;
+
+const REVIEWED_SOURCE_BY_KEY = new Map<string, ReviewedSource>();
+for (const source of REVIEWED_SOURCES) {
+  const key = sourceKey(source);
+  if (!REVIEWED_SOURCE_BY_KEY.has(key)) REVIEWED_SOURCE_BY_KEY.set(key, source);
+}
+
+const ADDITIONAL_REVIEWED_SOURCES_BY_KEY = new Map<string, ReviewedSource[]>();
+for (const source of ADDITIONAL_REVIEWED_SOURCES) {
+  const key = sourceKey(source);
+  const existing = ADDITIONAL_REVIEWED_SOURCES_BY_KEY.get(key) ?? [];
+  ADDITIONAL_REVIEWED_SOURCES_BY_KEY.set(key, [...existing, source]);
+}
+
 export const THREADS_PHOTO_FRAME_SOURCES = REVIEWED_SOURCES.flatMap(({ embed }) =>
   embed?.provider === "threads" ? [embed.url] : []);
 
@@ -2107,7 +2111,7 @@ export const YOUTUBE_VIDEO_FRAME_SOURCES = REVIEWED_SOURCES.flatMap(({ embed }) 
   embed?.provider === "youtube" ? [embed.url.split("?")[0]] : []);
 
 export function reviewedPlacePhotoOriginal(place: PlaceIdentity, flags: PlaceVisualFlags = {}): PlacePhotoOriginalSource | null {
-  const source = REVIEWED_SOURCES.find(({ id, name, address }) => id === place.id && name === place.name && address === place.address);
+  const source = REVIEWED_SOURCE_BY_KEY.get(sourceKey(place));
   if (!source) return null;
   const { id, name, address, embed, fallback, ...original } = source;
   return embed && flags[embed.provider] === "true" ? { ...original, embed } : fallback ?? original;
@@ -2123,15 +2127,14 @@ export type PlaceVerifiedSource = {
 };
 
 export function reviewedPlaceVerifiedSources(place: PlaceIdentity): PlaceVerifiedSource[] {
-  const source = REVIEWED_SOURCES.find(({ id, name, address }) => id === place.id && name === place.name && address === place.address);
+  const source = REVIEWED_SOURCE_BY_KEY.get(sourceKey(place));
   const sources: PlaceVerifiedSource[] = [];
   if (source) {
     const { id, name, address, embed, fallback, ...original } = source;
     sources.push({ ...original, mediaKind: original.mediaKind ?? (embed ? "video" : undefined) });
     if (fallback) sources.push({ ...fallback });
   }
-  for (const extra of ADDITIONAL_REVIEWED_SOURCES) {
-    if (extra.id !== place.id || extra.name !== place.name || extra.address !== place.address) continue;
+  for (const extra of ADDITIONAL_REVIEWED_SOURCES_BY_KEY.get(sourceKey(place)) ?? []) {
     const { id, name, address, embed, fallback, ...original } = extra;
     if (sources.some((existing) => existing.url === original.url)) continue;
     sources.push({ ...original });

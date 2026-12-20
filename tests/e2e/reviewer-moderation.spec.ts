@@ -7,6 +7,18 @@ const placeName = "Re:Taste 샘플 라멘 동명";
 const placePath = "/places/sample-dongmyeong-ramen";
 const profileName = "QA 국물 기록자";
 const profilePath = "/reviewers/qa-gukmul-reviewer";
+const syntheticJpegBase64 = [
+  "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcp",
+  "LDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIy",
+  "MjIyMjIyMjIyMjIyMjL/wAARCAAMABIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAA",
+  "AgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6",
+  "Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXG",
+  "x8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREA",
+  "AgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5",
+  "OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPE",
+  "xcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwClRRRXQcAUUUUAf//Z",
+].join("");
+const syntheticJpeg = Buffer.from(syntheticJpegBase64, "base64");
 
 function approvedReviewers(surface: Locator) {
   return surface.getByRole("region", { name: "승인된 방문을 남긴 리뷰어", exact: true });
@@ -98,8 +110,7 @@ async function createPendingVisit(page: Page, outputPath?: (name: string) => str
   await page.getByRole("button", { name: "육수 농도 선명" }).click();
   await page.getByRole("button", { name: "다음: 사진·Golden" }).click();
   mark("owner-wizard:photo-step");
-  const image = await page.screenshot({ type: "jpeg" });
-  await page.locator('input[name="photos"]').setInputFiles({ name: "synthetic-visit.jpg", mimeType: "image/jpeg", buffer: image });
+  await page.locator('input[name="photos"]').setInputFiles({ name: "synthetic-visit.jpg", mimeType: "image/jpeg", buffer: syntheticJpeg });
   await expect(page.getByRole("img", { name: "제출 전 사진 1" })).toBeVisible();
   mark("photo-preparation:complete");
   await page.locator(".reviewer-workspace").getByLabel("사진 1 촬영일", { exact: true }).fill("2026-11-01");
@@ -147,13 +158,12 @@ async function createActors(browser: Browser, page: Page, testInfo: TestInfo) {
 }
 
 async function preparePhotoVisit(page: Page, context: BrowserContext, origin: string) {
-  // A browser-generated blank JPEG is a synthetic fixture, not a real visit photo.
-  const image = await page.screenshot({ type: "jpeg" });
+  // A fixed JPEG fixture is synthetic, not a real visit photo, and avoids depending on browser screenshot capture before the first application request.
   const response = await context.request.post("/reviewer/ratings", { maxRedirects: 0, headers: { Origin: origin }, multipart: {
     intent: "publish-review", placeId: "sample-place-1", categoryId: "cat-ramen", categoryName: "라멘", evaluation: "RECOMMEND", golden: "0",
     badges: "육수 농도 선명", visitedOn: "2026-11-01", visitNote: "합성 시험 자료: 직접 방문해 라멘과 제공 상황을 확인했습니다.", disclosure: "NONE",
     photoMetadata: JSON.stringify([{ position: 0, takenOn: "2026-11-01", rightsBasis: "OWN_WORK", rightsNote: "자동시험을 위해 직접 생성한 합성 이미지입니다.", caption: "승인 흐름 검증용 합성 사진", privacyChecked: true }]),
-    photos: { name: "synthetic-visit.jpg", mimeType: "image/jpeg", buffer: image },
+    photos: { name: "synthetic-visit.jpg", mimeType: "image/jpeg", buffer: syntheticJpeg },
   } });
   expect(response.status()).toBe(303);
   const submitted = new URL(response.headers().location, origin);
