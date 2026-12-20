@@ -116,8 +116,7 @@ function reviewConditions(query: PlaceReviewQuery): SQL[] {
   return conditions;
 }
 
-export async function listPlaceReviewWorkItems(db: AppDb, query: PlaceReviewQuery): Promise<PlaceReviewPage> {
-  const conditions = reviewConditions(query);
+async function countReviewWorkItems(db: AppDb, conditions: ReturnType<typeof reviewConditions>): Promise<number> {
   const [countRow] = await db.select({ total: sql<number>`count(*)` })
     .from(placeReviewWorkItems)
     .leftJoin(businessLicenses, eq(businessLicenses.id, placeReviewWorkItems.businessLicenseId))
@@ -125,9 +124,15 @@ export async function listPlaceReviewWorkItems(db: AppDb, query: PlaceReviewQuer
     .leftJoin(naverLocalCategoryVerifications, eq(naverLocalCategoryVerifications.businessLicenseId, businessLicenses.id))
     .leftJoin(placeLivenessStates, eq(placeLivenessStates.placeId, places.id))
     .where(and(...conditions));
-  const total = Number(countRow?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(total / query.pageSize));
-  const page = Math.min(query.page, totalPages);
+  return Number(countRow?.total ?? 0);
+}
+
+async function queryWorkItemPageIds(
+  db: AppDb,
+  conditions: ReturnType<typeof reviewConditions>,
+  query: PlaceReviewQuery,
+  page: number,
+) {
   const workItemIds = await db.select({ id: placeReviewWorkItems.id })
     .from(placeReviewWorkItems)
     .leftJoin(businessLicenses, eq(businessLicenses.id, placeReviewWorkItems.businessLicenseId))
@@ -142,11 +147,10 @@ export async function listPlaceReviewWorkItems(db: AppDb, query: PlaceReviewQuer
     )
     .limit(query.pageSize)
     .offset((page - 1) * query.pageSize);
+  return workItemIds;
+}
 
-  if (workItemIds.length === 0) {
-    return { rows: [], pagination: { page, pageSize: query.pageSize, total, totalPages } };
-  }
-
+async function hydrateWorkItemRows(db: AppDb, workItemIds: Awaited<ReturnType<typeof queryWorkItemPageIds>>) {
   const selectedCategories = alias(categories, "place_review_selected_categories");
   const naverMappedCategories = alias(categories, "place_review_naver_mapped_categories");
   const hydrated = await db.select({
@@ -176,50 +180,66 @@ export async function listPlaceReviewWorkItems(db: AppDb, query: PlaceReviewQuer
     .leftJoin(naverMappedCategories, eq(naverMappedCategories.id, naverLocalCategoryVerifications.mappedCategoryId))
     .leftJoin(placeIntakeReviewLinks, eq(placeIntakeReviewLinks.workItemId, placeReviewWorkItems.id))
     .where(inArray(placeReviewWorkItems.id, workItemIds.map((row) => row.id)));
+  return hydrated;
+}
 
-  const rowsById = new Map(await Promise.all(hydrated.map(async (row) => {
-    const workItem = row.workItem;
-    const businessLicense = row.businessLicense;
-    const place = row.place;
-    const isBusinessLicense = Boolean(workItem.businessLicenseId);
-    const address = businessLicense?.roadAddress ?? businessLicense?.lotAddress ?? place?.address ?? "";
-    const sourceMissing = isBusinessLicense
-      ? !address || businessLicense?.latitude == null || businessLicense.longitude == null
-      : !place?.address || place.latitude == null || place.longitude == null;
-    const naverStatus = row.candidateNaverStatus ?? row.placeNaverStatus ?? null;
-    const dining = await reviewDiningContextFromRows(workItem, businessLicense, place, row.candidateNaver, row.placeNaver, new Date().toISOString());
-    const blockCodes = [
-      ...(sourceMissing ? ["SOURCE_NOT_READY"] : []),
-      ...(workItem.holdCode ? [workItem.holdCode] : []),
-      ...(naverNeedsConfirmation(naverStatus) && workItem.stage === "NAVER_VERIFICATION" ? ["NAVER_REVIEW_REQUIRED"] : []),
-      ...(dining.decision.decision === "REVIEW" && workItem.stage !== "SOURCE_REVIEW" ? ["LOCAL_DINING_REVIEW_REQUIRED"] : []),
-    ];
+async function shapeReviewQueueRow(row: Awaited<ReturnType<typeof hydrateWorkItemRows>>[number]) {
+  const workItem = row.workItem;
+  const businessLicense = row.businessLicense;
+  const place = row.place;
+  const isBusinessLicense = Boolean(workItem.businessLicenseId);
+  const address = businessLicense?.roadAddress ?? businessLicense?.lotAddress ?? place?.address ?? "";
+  const sourceMissing = isBusinessLicense
+    ? !address || businessLicense?.latitude == null || businessLicense.longitude == null
+    : !place?.address || place.latitude == null || place.longitude == null;
+  const naverStatus = row.candidateNaverStatus ?? row.placeNaverStatus ?? null;
+  const dining = await reviewDiningContextFromRows(workItem, businessLicense, place, row.candidateNaver, row.placeNaver, new Date().toISOString());
+  const blockCodes = [
+    ...(sourceMissing ? ["SOURCE_NOT_READY"] : []),
+    ...(workItem.holdCode ? [workItem.holdCode] : []),
+    ...(naverNeedsConfirmation(naverStatus) && workItem.stage === "NAVER_VERIFICATION" ? ["NAVER_REVIEW_REQUIRED"] : []),
+    ...(dining.decision.decision === "REVIEW" && workItem.stage !== "SOURCE_REVIEW" ? ["LOCAL_DINING_REVIEW_REQUIRED"] : []),
+  ];
 
-    return [workItem.id, {
-      workItemId: workItem.id,
-      stageVersion: workItem.stageVersion,
-      subjectType: isBusinessLicense ? "BUSINESS_LICENSE" : "PLACE",
-      subjectId: workItem.businessLicenseId ?? workItem.placeId!,
-      sourceKind: workItem.sourceKind,
-      ...(row.intakeMode ? { intakeMode: row.intakeMode } : {}),
-      name: businessLicense?.businessName ?? place?.name ?? "",
-      address,
-      region: row.intakeRegion ?? businessLicense?.regionCode ?? regionFromAddress(place?.address ?? null),
-      placeStatus: place?.status ?? null,
-      naverStatus,
-      naverScore: row.candidateNaverScore ?? row.placeNaverScore ?? null,
-      naverMappedCategoryId: row.candidateNaverMappedCategoryId ?? null,
-      naverMappedCategoryName: row.naverMappedCategoryName ?? null,
-      naverCategoryEvidence: categoryEvidence(row.candidateNaverStatus, row.candidateNaverMappedCategoryId, row.candidateNaverEvidenceCodesJson),
-      selectedCategoryId: workItem.selectedCategoryId,
-      selectedCategoryName: row.selectedCategoryName,
-      blockCodes,
-      diningStatus: dining.decision.decision,
-      diningReasons: dining.decision.reasons.map((reason) => diningReasonLabels[reason]),
-      businessSubtype: businessLicense?.businessSubtype ?? null,
-      naverCategoryPath: dining.naverCategory,
-    } satisfies PlaceReviewQueueRow] as const;
-  })));
+  return [workItem.id, {
+    workItemId: workItem.id,
+    stageVersion: workItem.stageVersion,
+    subjectType: isBusinessLicense ? "BUSINESS_LICENSE" : "PLACE",
+    subjectId: workItem.businessLicenseId ?? workItem.placeId!,
+    sourceKind: workItem.sourceKind,
+    ...(row.intakeMode ? { intakeMode: row.intakeMode } : {}),
+    name: businessLicense?.businessName ?? place?.name ?? "",
+    address,
+    region: row.intakeRegion ?? businessLicense?.regionCode ?? regionFromAddress(place?.address ?? null),
+    placeStatus: place?.status ?? null,
+    naverStatus,
+    naverScore: row.candidateNaverScore ?? row.placeNaverScore ?? null,
+    naverMappedCategoryId: row.candidateNaverMappedCategoryId ?? null,
+    naverMappedCategoryName: row.naverMappedCategoryName ?? null,
+    naverCategoryEvidence: categoryEvidence(row.candidateNaverStatus, row.candidateNaverMappedCategoryId, row.candidateNaverEvidenceCodesJson),
+    selectedCategoryId: workItem.selectedCategoryId,
+    selectedCategoryName: row.selectedCategoryName,
+    blockCodes,
+    diningStatus: dining.decision.decision,
+    diningReasons: dining.decision.reasons.map((reason) => diningReasonLabels[reason]),
+    businessSubtype: businessLicense?.businessSubtype ?? null,
+    naverCategoryPath: dining.naverCategory,
+  } satisfies PlaceReviewQueueRow] as const;
+}
+
+export async function listPlaceReviewWorkItems(db: AppDb, query: PlaceReviewQuery): Promise<PlaceReviewPage> {
+  const conditions = reviewConditions(query);
+  const total = await countReviewWorkItems(db, conditions);
+  const totalPages = Math.max(1, Math.ceil(total / query.pageSize));
+  const page = Math.min(query.page, totalPages);
+  const workItemIds = await queryWorkItemPageIds(db, conditions, query, page);
+
+  if (workItemIds.length === 0) {
+    return { rows: [], pagination: { page, pageSize: query.pageSize, total, totalPages } };
+  }
+
+  const hydrated = await hydrateWorkItemRows(db, workItemIds);
+  const rowsById = new Map(await Promise.all(hydrated.map(shapeReviewQueueRow)));
 
   return {
     rows: workItemIds.flatMap((row) => {
