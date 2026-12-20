@@ -304,6 +304,165 @@ export async function getPlaceAdminOperation(db: D1Database, input: Caller & { o
     targets: targets({ places: current.results, licenses: [] }, { command, targetId: result.targetId }), impact: result.impact as PlaceAdminImpact,
     correctionRequestId: result.correctionRequestId, result };
 }
+
+type PlaceAdminCommitState = {
+  statements: D1PreparedStatement[];
+  additionalChecks: D1PreparedStatement[];
+  result: PlaceAdminResult;
+};
+
+type PlaceAdminCommitContext = {
+  db: D1Database;
+  input: Caller;
+  operation: { id: string };
+  payload: z.infer<typeof payloadSchema>;
+  rows: Awaited<ReturnType<ReturnType<typeof placeSnapshotStatement>["read"]>>["rows"];
+  state: PlaceAdminCommitState;
+};
+
+async function buildPublishCommit(ctx: PlaceAdminCommitContext) {
+  const { db, input, payload, rows, state } = ctx;
+  const { statements } = state;
+  const command = payload.command;
+  if (command.change !== "PUBLISH") return;
+  const current = await publication(rows, command, input);
+  if (command.intakeUnitCorrection && current.place?.id !== payload.targetId) fail("ADMIN_OPERATION_CONFLICT");
+  if (current.license) {
+    if (!payload.slug || rows.catalog.some((row) => row.slug === payload.slug)) fail("ADMIN_OPERATION_CONFLICT");
+    const neighborhood = current.neighborhood;
+    statements.push(insert(db, schema.places, { id: payload.targetId, slug: payload.slug, name: current.subject.name, status: "PUBLISHED", address: current.subject.address,
+      neighborhood, latitude: current.subject.latitude, longitude: current.subject.longitude, phone: current.license.phone ?? null,
+      searchText: `${current.subject.name} ${current.subject.address} ${neighborhood} ${String(current.category.name)}`.toLocaleLowerCase("ko-KR"), createdAt: input.now, updatedAt: input.now }),
+    insert(db, schema.placeSourceLinks, { id: crypto.randomUUID(), placeId: payload.targetId, businessLicenseId: current.license.id, isPrimary: true, createdAt: input.now }),
+    db.prepare("UPDATE business_licenses SET review_status='APPROVED',reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=?").bind(input.actorUserId, input.now, input.now, current.license.id));
+  } else statements.push(db.prepare("UPDATE places SET status='PUBLISHED',updated_at=? WHERE id=?").bind(input.now, payload.targetId),
+    db.prepare("UPDATE place_categories SET is_primary=0 WHERE place_id=?").bind(payload.targetId));
+  statements.push(db.prepare("INSERT INTO place_categories(place_id,category_id,is_primary) VALUES(?,?,1) ON CONFLICT(place_id,category_id) DO UPDATE SET is_primary=1").bind(payload.targetId, current.category.id),
+    db.prepare("UPDATE place_review_work_items SET status='COMPLETED',completed_at=?,stage_version=stage_version+1,last_transition_by=?,last_transition_at=?,updated_at=? WHERE id=?")
+      .bind(input.now, input.actorUserId, input.now, input.now, command.workItemId),
+    audit(db, input, "PLACE_REVIEW_PUBLISH", payload.targetId, "REVIEWED", "PUBLISHED"));
+}
+
+async function buildMergeCommit(ctx: PlaceAdminCommitContext) {
+  const { db, input, operation, rows, state } = ctx;
+  const { statements, result } = state;
+  const command = ctx.payload.command;
+  if (command.change !== "MERGE") return;
+  mergeEligible(rows, command, input.now);
+  const plan: PlaceMergeSnapshot = { target: mapped(first(rows, "places", command.targetPlaceId)!, schema.places),
+    source: mapped(first(rows, "places", command.sourcePlaceId)!, schema.places),
+    sourceVotes: rows.currentVotes.filter((row) => row.placeId === command.sourcePlaceId).map((row) => mapped(row, schema.currentVotes)),
+    sourceCategories: rows.placeCategories.filter((row) => row.placeId === command.sourcePlaceId).map((row) => mapped(row, schema.placeCategories)) };
+  for (const query of buildPlaceMergeStatements(createDb(db), { ...command, actorUserId: input.actorUserId, now: input.now }, plan)) {
+    const compiled = (query as unknown as { toSQL(): { sql: string; params: unknown[] } }).toSQL();
+    statements.push(db.prepare(compiled.sql).bind(...compiled.params));
+  }
+  const completedReviewItems = rows.workItems.filter((item) => item.placeId === command.sourcePlaceId
+    && item.status === "ACTIVE" && item.stage === "FINAL_APPROVAL"
+    && rows.duplicates.some((resolution) => resolution.workItemId === item.id
+      && resolution.candidatePlaceId === command.targetPlaceId && resolution.decision === "MERGE"));
+  for (const item of completedReviewItems) {
+    statements.push(
+      db.prepare(`UPDATE place_review_work_items SET status='COMPLETED',completed_at=?,stage_version=stage_version+1,last_transition_by=?,last_transition_at=?,updated_at=?
+        WHERE id=? AND status='ACTIVE' AND stage='FINAL_APPROVAL' AND stage_version=?`)
+        .bind(input.now, input.actorUserId, input.now, input.now, item.id, item.stageVersion),
+      checkChangedOne(db, operation.id, `merge-review-work-item-completed-${item.id}`),
+      insert(db, schema.adminAuditLogs, { id: crypto.randomUUID(), actorUserId: input.actorUserId, action: "PLACE_REVIEW_MERGE",
+        targetType: "PLACE_REVIEW_WORK_ITEM", targetId: item.id,
+        beforeState: JSON.stringify({ stage: item.stage, status: item.status, placeId: item.placeId }),
+        afterState: JSON.stringify({ status: "COMPLETED", mergedIntoPlaceId: command.targetPlaceId }), createdAt: input.now }),
+    );
+  }
+  if (completedReviewItems.length) result.reviewWorkItemsCompleted = completedReviewItems.length;
+  result.sourceId = command.sourcePlaceId;
+}
+
+async function buildLinkExistingCommit(ctx: PlaceAdminCommitContext) {
+  const { db, input, operation, payload, rows, state } = ctx;
+  const { statements, result } = state;
+  const command = payload.command;
+  if (command.change !== "LINK_EXISTING") return;
+  const current = await linkExistingEligible(rows, command, input);
+  statements.push(
+    insert(db, schema.placeSourceLinks, { id: crypto.randomUUID(), placeId: payload.targetId, businessLicenseId: current.license.id,
+      isPrimary: current.isPrimary, createdAt: input.now }),
+    db.prepare("UPDATE business_licenses SET review_status='APPROVED',reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=? AND review_status='PENDING'")
+      .bind(input.actorUserId, input.now, input.now, current.license.id),
+    checkChangedOne(db, operation.id, "link-existing-license-approved"),
+    db.prepare(`UPDATE place_review_work_items SET status='COMPLETED',completed_at=?,stage_version=stage_version+1,last_transition_by=?,last_transition_at=?,updated_at=?
+      WHERE id=? AND status='ACTIVE' AND stage='FINAL_APPROVAL' AND stage_version=?`)
+      .bind(input.now, input.actorUserId, input.now, input.now, command.workItemId, current.item.stageVersion),
+    checkChangedOne(db, operation.id, `link-existing-review-work-item-completed-${command.workItemId}`),
+    audit(db, input, "PLACE_REVIEW_LINK_EXISTING", payload.targetId, "REVIEWED", "LINK_EXISTING"),
+  );
+  result.reviewWorkItemId = command.workItemId;
+}
+
+async function buildRecallCommit(ctx: PlaceAdminCommitContext) {
+  const { db, input, operation, payload, rows, state } = ctx;
+  const { statements, additionalChecks, result } = state;
+  const command = payload.command;
+  if (command.change !== "RECALL") return;
+  recallEligible(rows, payload.targetId);
+  const workItem = nextRecallItem(payload, input.now);
+  statements.push(db.prepare("UPDATE places SET status='HIDDEN',updated_at=? WHERE id=?").bind(input.now, payload.targetId));
+  const correction = closureCorrectionSnapshot(db, command);
+  if (correction) statements.push(checkChangedOne(db, operation.id, "closure-place-recalled"));
+  statements.push(insert(db, schema.placeReviewWorkItems, workItem));
+  if (correction) statements.push(checkChangedOne(db, operation.id, "closure-review-item-created"));
+  statements.push(audit(db, input, "PLACE_ADMIN_RECALL", payload.targetId, "PUBLISHED", "HIDDEN"));
+  if (correction) statements.push(checkChangedOne(db, operation.id, "closure-place-recall-audited"));
+  const after = structuredClone(rows), changed = first(after, "places", payload.targetId)!;
+  changed.status = "HIDDEN"; changed.updatedAt = input.now;
+  after.workItems.push(workItem); after.workItems.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  if (correction) {
+    const current = first(after, "corrections", correction.requestId);
+    const correctionRaw = await correction.read();
+    if (!current || !correctionRaw || await correctionFingerprint(correctionRaw) !== payload.correctionDigest) fail("ADMIN_OPERATION_CONFLICT");
+    const { adminResponse } = JSON.parse(correctionRaw) as { adminResponse: string | null };
+    const beforePlace = first(rows, "places", payload.targetId)!;
+    const state = { closedAt: beforePlace.closedAt, updatedAt: beforePlace.updatedAt };
+    additionalChecks.push(correction.guard(operation.id, correctionRaw));
+    statements.push(correction.settle(input), checkChangedOne(db, operation.id, "closure-correction-applied"),
+      insert(db, schema.placeRevisions, { id: crypto.randomUUID(), placeId: payload.targetId, actorUserId: input.actorUserId,
+        action: "STATUS_CHANGE", reason: command.reason,
+        beforeJson: JSON.stringify({ status: beforePlace.status, ...state }),
+        afterJson: JSON.stringify({ status: changed.status, ...state, updatedAt: input.now, operationId: operation.id }),
+        sourceType: "CORRECTION_REQUEST", sourceId: correction.requestId, createdAt: input.now }),
+      checkChangedOne(db, operation.id, "closure-place-revision-recorded"),
+      insert(db, schema.adminAuditLogs, { id: crypto.randomUUID(), actorUserId: input.actorUserId,
+        action: "APPLY_CLOSURE_CORRECTION", targetType: "CORRECTION_REQUEST", targetId: correction.requestId,
+        beforeState: JSON.stringify({ status: current.status, adminResponse }),
+        afterState: JSON.stringify({ status: "APPLIED", adminResponse: command.reason, operationId: operation.id, placeId: payload.targetId }),
+        createdAt: input.now }),
+      checkChangedOne(db, operation.id, "closure-correction-audited"));
+    current.status = "APPLIED";
+    current.updatedAt = input.now;
+    result.correctionRequestId = correction.requestId;
+  }
+  result.afterDigest = await placeSnapshotDigest(JSON.stringify(after)); result.reviewWorkItemId = payload.newWorkItemId;
+  result.recallOperationId = operation.id;
+}
+
+async function buildRestoreRecallCommit(ctx: PlaceAdminCommitContext) {
+  const { db, input, operation, payload, rows, state } = ctx;
+  const { statements, additionalChecks, result } = state;
+  const command = payload.command;
+  if (command.change !== "RESTORE_RECALL") return;
+  const original = await originalRecall(db, input, command.recallOperationId);
+  if (original.targetId !== payload.targetId || original.afterDigest !== payload.digest) fail("ADMIN_OPERATION_CONFLICT");
+  if (first(rows, "places", payload.targetId)?.status !== "HIDDEN") fail();
+  additionalChecks.push(db.prepare(`INSERT INTO admin_operation_checks(operation_id,check_name,passed)
+    SELECT ?,'recall-proof',CASE WHEN EXISTS(SELECT 1 ${recallProofFrom}
+      AND json_extract(o.result_json,'$.afterDigest')=? AND json_extract(o.result_json,'$.targetId')=?
+      AND o.result_json=?) THEN 1 ELSE 0 END`)
+    .bind(operation.id, command.recallOperationId, payload.digest, payload.targetId, original.receiptJson));
+  statements.push(db.prepare("UPDATE places SET status='PUBLISHED',updated_at=? WHERE id=?").bind(input.now, payload.targetId),
+    db.prepare("UPDATE place_review_work_items SET status='COMPLETED',stage_version=stage_version+1,completed_at=?,last_transition_by=?,last_transition_at=?,updated_at=? WHERE id=?")
+      .bind(input.now, input.actorUserId, input.now, input.now, original.reviewWorkItemId), audit(db, input, "PLACE_ADMIN_RESTORE_RECALL", payload.targetId, "HIDDEN", "PUBLISHED"));
+  result.recallOperationId = command.recallOperationId;
+}
+
 export async function commitPlaceAdminOperation(db: D1Database, input: Caller & { operationId: string }) {
   await getVerifiedAdminOperation(db, { ...input, kind: "PLACE_ADMIN_CHANGE" });
   const response = await commitAdminOperation(db, { ...input, kind: "PLACE_ADMIN_CHANGE" }, async (operation) => {
@@ -316,120 +475,12 @@ export async function commitPlaceAdminOperation(db: D1Database, input: Caller & 
     if (ordered(currentImpact) !== ordered(payload.impact)) fail("ADMIN_OPERATION_CONFLICT");
     const statements: D1PreparedStatement[] = [], additionalChecks: D1PreparedStatement[] = [];
     const result: PlaceAdminResult = { change: command.change, requestedCount: 1, appliedCount: 1, skippedCount: 0, targetId: payload.targetId, impact: payload.impact };
-    if (command.change === "PUBLISH") {
-      const current = await publication(rows, command, input);
-      if (command.intakeUnitCorrection && current.place?.id !== payload.targetId) fail("ADMIN_OPERATION_CONFLICT");
-      if (current.license) {
-        if (!payload.slug || rows.catalog.some((row) => row.slug === payload.slug)) fail("ADMIN_OPERATION_CONFLICT");
-        const neighborhood = current.neighborhood;
-        statements.push(insert(db, schema.places, { id: payload.targetId, slug: payload.slug, name: current.subject.name, status: "PUBLISHED", address: current.subject.address,
-          neighborhood, latitude: current.subject.latitude, longitude: current.subject.longitude, phone: current.license.phone ?? null,
-          searchText: `${current.subject.name} ${current.subject.address} ${neighborhood} ${String(current.category.name)}`.toLocaleLowerCase("ko-KR"), createdAt: input.now, updatedAt: input.now }),
-        insert(db, schema.placeSourceLinks, { id: crypto.randomUUID(), placeId: payload.targetId, businessLicenseId: current.license.id, isPrimary: true, createdAt: input.now }),
-        db.prepare("UPDATE business_licenses SET review_status='APPROVED',reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=?").bind(input.actorUserId, input.now, input.now, current.license.id));
-      } else statements.push(db.prepare("UPDATE places SET status='PUBLISHED',updated_at=? WHERE id=?").bind(input.now, payload.targetId),
-        db.prepare("UPDATE place_categories SET is_primary=0 WHERE place_id=?").bind(payload.targetId));
-      statements.push(db.prepare("INSERT INTO place_categories(place_id,category_id,is_primary) VALUES(?,?,1) ON CONFLICT(place_id,category_id) DO UPDATE SET is_primary=1").bind(payload.targetId, current.category.id),
-        db.prepare("UPDATE place_review_work_items SET status='COMPLETED',completed_at=?,stage_version=stage_version+1,last_transition_by=?,last_transition_at=?,updated_at=? WHERE id=?")
-          .bind(input.now, input.actorUserId, input.now, input.now, command.workItemId),
-        audit(db, input, "PLACE_REVIEW_PUBLISH", payload.targetId, "REVIEWED", "PUBLISHED"));
-    } else if (command.change === "MERGE") {
-      mergeEligible(rows, command, input.now);
-      const plan: PlaceMergeSnapshot = { target: mapped(first(rows, "places", command.targetPlaceId)!, schema.places),
-        source: mapped(first(rows, "places", command.sourcePlaceId)!, schema.places),
-        sourceVotes: rows.currentVotes.filter((row) => row.placeId === command.sourcePlaceId).map((row) => mapped(row, schema.currentVotes)),
-        sourceCategories: rows.placeCategories.filter((row) => row.placeId === command.sourcePlaceId).map((row) => mapped(row, schema.placeCategories)) };
-      for (const query of buildPlaceMergeStatements(createDb(db), { ...command, actorUserId: input.actorUserId, now: input.now }, plan)) {
-        const compiled = (query as unknown as { toSQL(): { sql: string; params: unknown[] } }).toSQL();
-        statements.push(db.prepare(compiled.sql).bind(...compiled.params));
-      }
-      const completedReviewItems = rows.workItems.filter((item) => item.placeId === command.sourcePlaceId
-        && item.status === "ACTIVE" && item.stage === "FINAL_APPROVAL"
-        && rows.duplicates.some((resolution) => resolution.workItemId === item.id
-          && resolution.candidatePlaceId === command.targetPlaceId && resolution.decision === "MERGE"));
-      for (const item of completedReviewItems) {
-        statements.push(
-          db.prepare(`UPDATE place_review_work_items SET status='COMPLETED',completed_at=?,stage_version=stage_version+1,last_transition_by=?,last_transition_at=?,updated_at=?
-            WHERE id=? AND status='ACTIVE' AND stage='FINAL_APPROVAL' AND stage_version=?`)
-            .bind(input.now, input.actorUserId, input.now, input.now, item.id, item.stageVersion),
-          checkChangedOne(db, operation.id, `merge-review-work-item-completed-${item.id}`),
-          insert(db, schema.adminAuditLogs, { id: crypto.randomUUID(), actorUserId: input.actorUserId, action: "PLACE_REVIEW_MERGE",
-            targetType: "PLACE_REVIEW_WORK_ITEM", targetId: item.id,
-            beforeState: JSON.stringify({ stage: item.stage, status: item.status, placeId: item.placeId }),
-            afterState: JSON.stringify({ status: "COMPLETED", mergedIntoPlaceId: command.targetPlaceId }), createdAt: input.now }),
-        );
-      }
-      if (completedReviewItems.length) result.reviewWorkItemsCompleted = completedReviewItems.length;
-      result.sourceId = command.sourcePlaceId;
-    } else if (command.change === "LINK_EXISTING") {
-      const current = await linkExistingEligible(rows, command, input);
-      statements.push(
-        insert(db, schema.placeSourceLinks, { id: crypto.randomUUID(), placeId: payload.targetId, businessLicenseId: current.license.id,
-          isPrimary: current.isPrimary, createdAt: input.now }),
-        db.prepare("UPDATE business_licenses SET review_status='APPROVED',reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=? AND review_status='PENDING'")
-          .bind(input.actorUserId, input.now, input.now, current.license.id),
-        checkChangedOne(db, operation.id, "link-existing-license-approved"),
-        db.prepare(`UPDATE place_review_work_items SET status='COMPLETED',completed_at=?,stage_version=stage_version+1,last_transition_by=?,last_transition_at=?,updated_at=?
-          WHERE id=? AND status='ACTIVE' AND stage='FINAL_APPROVAL' AND stage_version=?`)
-          .bind(input.now, input.actorUserId, input.now, input.now, command.workItemId, current.item.stageVersion),
-        checkChangedOne(db, operation.id, `link-existing-review-work-item-completed-${command.workItemId}`),
-        audit(db, input, "PLACE_REVIEW_LINK_EXISTING", payload.targetId, "REVIEWED", "LINK_EXISTING"),
-      );
-      result.reviewWorkItemId = command.workItemId;
-    } else if (command.change === "RECALL") {
-      recallEligible(rows, payload.targetId);
-      const workItem = nextRecallItem(payload, input.now);
-      statements.push(db.prepare("UPDATE places SET status='HIDDEN',updated_at=? WHERE id=?").bind(input.now, payload.targetId));
-      const correction = closureCorrectionSnapshot(db, command);
-      if (correction) statements.push(checkChangedOne(db, operation.id, "closure-place-recalled"));
-      statements.push(insert(db, schema.placeReviewWorkItems, workItem));
-      if (correction) statements.push(checkChangedOne(db, operation.id, "closure-review-item-created"));
-      statements.push(audit(db, input, "PLACE_ADMIN_RECALL", payload.targetId, "PUBLISHED", "HIDDEN"));
-      if (correction) statements.push(checkChangedOne(db, operation.id, "closure-place-recall-audited"));
-      const after = structuredClone(rows), changed = first(after, "places", payload.targetId)!;
-      changed.status = "HIDDEN"; changed.updatedAt = input.now;
-      after.workItems.push(workItem); after.workItems.sort((a, b) => String(a.id).localeCompare(String(b.id)));
-      if (correction) {
-        const current = first(after, "corrections", correction.requestId);
-        const correctionRaw = await correction.read();
-        if (!current || !correctionRaw || await correctionFingerprint(correctionRaw) !== payload.correctionDigest) fail("ADMIN_OPERATION_CONFLICT");
-        const { adminResponse } = JSON.parse(correctionRaw) as { adminResponse: string | null };
-        const beforePlace = first(rows, "places", payload.targetId)!;
-        const state = { closedAt: beforePlace.closedAt, updatedAt: beforePlace.updatedAt };
-        additionalChecks.push(correction.guard(operation.id, correctionRaw));
-        statements.push(correction.settle(input), checkChangedOne(db, operation.id, "closure-correction-applied"),
-          insert(db, schema.placeRevisions, { id: crypto.randomUUID(), placeId: payload.targetId, actorUserId: input.actorUserId,
-            action: "STATUS_CHANGE", reason: command.reason,
-            beforeJson: JSON.stringify({ status: beforePlace.status, ...state }),
-            afterJson: JSON.stringify({ status: changed.status, ...state, updatedAt: input.now, operationId: operation.id }),
-            sourceType: "CORRECTION_REQUEST", sourceId: correction.requestId, createdAt: input.now }),
-          checkChangedOne(db, operation.id, "closure-place-revision-recorded"),
-          insert(db, schema.adminAuditLogs, { id: crypto.randomUUID(), actorUserId: input.actorUserId,
-            action: "APPLY_CLOSURE_CORRECTION", targetType: "CORRECTION_REQUEST", targetId: correction.requestId,
-            beforeState: JSON.stringify({ status: current.status, adminResponse }),
-            afterState: JSON.stringify({ status: "APPLIED", adminResponse: command.reason, operationId: operation.id, placeId: payload.targetId }),
-            createdAt: input.now }),
-          checkChangedOne(db, operation.id, "closure-correction-audited"));
-        current.status = "APPLIED";
-        current.updatedAt = input.now;
-        result.correctionRequestId = correction.requestId;
-      }
-      result.afterDigest = await placeSnapshotDigest(JSON.stringify(after)); result.reviewWorkItemId = payload.newWorkItemId;
-      result.recallOperationId = operation.id;
-    } else {
-      const original = await originalRecall(db, input, command.recallOperationId);
-      if (original.targetId !== payload.targetId || original.afterDigest !== payload.digest) fail("ADMIN_OPERATION_CONFLICT");
-      if (first(rows, "places", payload.targetId)?.status !== "HIDDEN") fail();
-      additionalChecks.push(db.prepare(`INSERT INTO admin_operation_checks(operation_id,check_name,passed)
-        SELECT ?,'recall-proof',CASE WHEN EXISTS(SELECT 1 ${recallProofFrom}
-          AND json_extract(o.result_json,'$.afterDigest')=? AND json_extract(o.result_json,'$.targetId')=?
-          AND o.result_json=?) THEN 1 ELSE 0 END`)
-        .bind(operation.id, command.recallOperationId, payload.digest, payload.targetId, original.receiptJson));
-      statements.push(db.prepare("UPDATE places SET status='PUBLISHED',updated_at=? WHERE id=?").bind(input.now, payload.targetId),
-        db.prepare("UPDATE place_review_work_items SET status='COMPLETED',stage_version=stage_version+1,completed_at=?,last_transition_by=?,last_transition_at=?,updated_at=? WHERE id=?")
-          .bind(input.now, input.actorUserId, input.now, input.now, original.reviewWorkItemId), audit(db, input, "PLACE_ADMIN_RESTORE_RECALL", payload.targetId, "HIDDEN", "PUBLISHED"));
-      result.recallOperationId = command.recallOperationId;
-    }
+    const commitCtx: PlaceAdminCommitContext = { db, input, operation, payload, rows, state: { statements, additionalChecks, result } };
+    if (command.change === "PUBLISH") await buildPublishCommit(commitCtx);
+    else if (command.change === "MERGE") await buildMergeCommit(commitCtx);
+    else if (command.change === "LINK_EXISTING") await buildLinkExistingCommit(commitCtx);
+    else if (command.change === "RECALL") await buildRecallCommit(commitCtx);
+    else await buildRestoreRecallCommit(commitCtx);
     return { checks: [footprint.guard(operation.id, snapshot.raw), ...additionalChecks], statements, result };
   });
   const verified = await getVerifiedAdminOperation(db, { ...input, kind: "PLACE_ADMIN_CHANGE" });
