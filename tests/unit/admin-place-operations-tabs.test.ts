@@ -13,11 +13,14 @@ describe("place operations tab wiring", () => {
     expect(mergeAt).toBeGreaterThan(correctionAt);
     expect(livenessAt).toBeGreaterThan(mergeAt);
     expect(reviewCheckAt).toBeGreaterThan(livenessAt);
-    expect(route).toContain("applyPlaceCorrection");
+    const module = readFileSync("app/features/operations/admin-place-operation-intents.server.ts", "utf8");
+    expect(module).toContain("applyPlaceCorrection");
     expect(route).toContain("preparePlaceAdminOperation");
     expect(route).not.toContain("await mergePlaces(");
     expect(route).not.toContain("await restorePlaceRevision(");
-    expect(route).toContain("resolvePlaceLivenessCase");
+    expect(module).not.toContain("await mergePlaces(");
+    expect(module).not.toContain("await restorePlaceRevision(");
+    expect(module).toContain("resolvePlaceLivenessCase");
     expect(route).toContain("PlaceLivenessPanel");
     expect(route).toContain("PlaceMergePanel");
     expect(route).toContain("PlaceCorrectionPanel");
