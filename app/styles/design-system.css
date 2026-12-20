@@ -347,6 +347,23 @@
 .home-curation-modes button:hover:not([aria-pressed="true"]):not(:disabled){
   border-color:var(--color-ink);
 }
+/* Press feedback: hover lifts or deepens, active sinks — one physical language. */
+.home-curation-modes button:active:not(:disabled),
+.home-curation-locate:active:not(:disabled),
+.home-curation-footer button:active:not(:disabled),
+.home-curation-view-toggle:active:not(:disabled){
+  filter:brightness(.92);
+}
+.home-curation-modes button:hover[aria-pressed="true"]:not(:disabled){
+  background:var(--color-ink);
+  opacity:.88;
+}
+.home-curation-card:active:not(:disabled){
+  filter:brightness(.965);
+}
+.home-curation-card[aria-pressed="true"]:hover{
+  background:color-mix(in srgb,var(--color-accent) 12%,var(--surface-card));
+}
 
 .home-curation-modes button[aria-pressed="true"]{
   border-color:var(--color-ink);
