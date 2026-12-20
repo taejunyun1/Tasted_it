@@ -4,9 +4,13 @@ import { parsePublicPlacePage } from "./public-place-pagination";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+export function isLoopbackHostname(hostname: string) {
+  return LOOPBACK_HOSTS.has(hostname);
+}
+
 export function nonLoopbackTempCatalogRedirectPath(request: Request) {
   const url = new URL(request.url);
-  if (LOOPBACK_HOSTS.has(url.hostname) || !url.searchParams.getAll("temp").includes("1")) return null;
+  if (isLoopbackHostname(url.hostname) || !url.searchParams.getAll("temp").includes("1")) return null;
   url.searchParams.delete("temp");
   return `${url.pathname}${url.search}`;
 }

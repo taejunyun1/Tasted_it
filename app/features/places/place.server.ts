@@ -140,8 +140,8 @@ function publicFilterConditions(filters: PlaceFilters, slug?: string) {
   if (filters.tempOnly) {
     conditions.push(sql`exists (select 1 from temp_catalog_entries t join temp_catalog_batches b on b.id=t.batch_id where t.place_id=${places.id} and b.status='PUBLISHED')`);
   } else if (filters.excludeTempCatalog) {
-    // Temp-catalog beta places are an internal review lane, not launch data.
-    conditions.push(sql`not exists (select 1 from temp_catalog_entries t join temp_catalog_batches b on b.id=t.batch_id where t.place_id=${places.id} and b.status='PUBLISHED')`);
+    // Temp-owned beta places are an internal review lane; reused canonical places stay public.
+    conditions.push(sql`not exists (select 1 from temp_catalog_entries t join temp_catalog_batches b on b.id=t.batch_id where t.place_id=${places.id} and t.owns_place=1 and b.status='PUBLISHED')`);
   }
 
   if (slug) conditions.push(eq(places.slug, slug));
@@ -235,6 +235,7 @@ async function selectPublicPlaces(
     recommendationCandidates?: boolean;
     recommendationOrder?: boolean;
     offset?: number;
+    includeTempCatalog?: boolean;
   } = {},
 ): Promise<PlaceDetail[]> {
   const conditions = [publicConditions(filters, slug)];
@@ -300,7 +301,7 @@ async function selectPublicPlaces(
   }));
   const [voteCounts, tempRows] = await Promise.all([
     loadEligibleVoteCounts(db, rows.map((row) => row.id)),
-    attachTempCatalog(db, details),
+    filters.tempOnly || options.includeTempCatalog ? attachTempCatalog(db, details) : Promise.resolve(details),
   ]);
 
   return tempRows.map((row) => {
@@ -355,7 +356,7 @@ export async function listRecommendationCandidates(
     db,
     await selectPublicPlaces(
       db,
-      { ...filters, limit: Math.min(filters.limit ?? 500, 500) },
+      { ...filters, excludeTempCatalog: true, limit: Math.min(filters.limit ?? 500, 500) },
       undefined,
       {
         maxLimit: 500,
@@ -480,8 +481,10 @@ export async function listCorrectionPlaces(db: AppDb): Promise<Array<Pick<PlaceD
 export async function getPlaceBySlug(
   db: AppDb,
   slug: string,
+  options: { includeTempCatalog?: boolean } = {},
 ): Promise<PlaceDetail> {
-  const [place] = await selectPublicPlaces(db, {}, slug);
+  const filters: PlaceFilters = options.includeTempCatalog ? {} : { excludeTempCatalog: true };
+  const [place] = await selectPublicPlaces(db, filters, slug, { includeTempCatalog: options.includeTempCatalog });
   if (!place) {
     throw new Response("Place not found", {
       status: 404,

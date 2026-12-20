@@ -6,6 +6,7 @@ import type { Route } from "./+types/place-detail";
 import { createDb, type AppDb } from "../db/client.server";
 import { placeSourceLinks, businessLicenses, places } from "../db/schema";
 import { getPlaceBySlug, resolvePlaceSlugRedirect } from "../features/places/place.server";
+import { isLoopbackHostname } from "../features/places/public-place-browse";
 import { publicRatingFromPlace, formatRatingGroup, reviewerWeightExplanation } from "../features/ratings/public-rating";
 import { formatPublicRatingSummary } from "../features/places/place-discovery";
 import { PublicRatingMeta } from "../components/ratings/PublicRatingMeta";
@@ -122,7 +123,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const db = createDb(env.DB);
   const redirectedSlug = await resolvePlaceSlugRedirect(db, params.placeSlug);
   if (redirectedSlug) throw redirect(`/places/${redirectedSlug}`, 301);
-  const [place, user] = await Promise.all([getPlaceBySlug(db, params.placeSlug), getOptionalUser(request)]);
+  const includeTempCatalog = isLoopbackHostname(new URL(request.url).hostname);
+  const [place, user] = await Promise.all([getPlaceBySlug(db, params.placeSlug, { includeTempCatalog }), getOptionalUser(request)]);
   const now = new Date().toISOString();
   const provenance = recommendationProvenance(request);
   const guest = provenance && !user ? await getGuestOnboardingFromRequest(db, request, now) : null;
@@ -191,7 +193,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const db = createDb(env.DB);
   const redirectedSlug = await resolvePlaceSlugRedirect(db, params.placeSlug);
   if (redirectedSlug) throw redirect(`/places/${redirectedSlug}`, 308);
-  const place = await getPlaceBySlug(db, params.placeSlug);
+  const place = await getPlaceBySlug(db, params.placeSlug, { includeTempCatalog: isLoopbackHostname(new URL(request.url).hostname) });
   const now = new Date().toISOString();
   const provenance = recommendationProvenance(request);
   if (parsed.data.intent === "vote") {

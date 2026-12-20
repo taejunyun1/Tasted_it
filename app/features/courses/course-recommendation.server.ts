@@ -21,7 +21,7 @@ function startAt(now: Date, time: CourseContext["resolvedTime"]) {
 export async function recommendCourses(db: AppDb, input: { options: CourseOptions; context: CourseContext; now: Date; useContextV2?: boolean }) {
   const [places, groups] = await Promise.all([
     listRecommendationCandidates(db, { bbox: boundingBox(input.context, input.options.radiusKm), limit: input.useContextV2 ? 250 : 100 }),
-    listPublicCategoryGroups(db),
+    listPublicCategoryGroups(db, { excludeTempCatalog: true }),
   ]);
   const pairs = input.useContextV2
     ? rankCoursePairsV2({

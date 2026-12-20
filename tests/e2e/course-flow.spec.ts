@@ -70,7 +70,7 @@ test("database-backed courses survive unavailable parking", async ({ page }, inf
   await page.screenshot({ path: info.outputPath("course-parking-unavailable.png"), fullPage: true });
 });
 
-test("course cards identify TEMP venues and qualify their hours", async ({ page }, info) => {
+test("course cards keep TEMP-linked canonical venues public and hide TEMP metadata", async ({ page }, info) => {
   const sourceUrl = "https://tour.gwangju.go.kr/example";
   const payload = JSON.stringify({
     sourceId: "temp100-001",
@@ -95,7 +95,8 @@ test("course cards identify TEMP venues and qualify their hours", async ({ page 
     const meal = page.locator(".course-stop").filter({ has: page.getByRole("link", { name: "합성 코스 식당", exact: true }) });
     const cafe = page.locator(".course-stop").filter({ has: page.getByRole("link", { name: "합성 코스 카페", exact: true }) });
     await expect(meal.getByText("공개 장소", { exact: true })).toBeVisible();
-    await expect(cafe.getByText("TEMP · 영업 미확인", { exact: true })).toBeVisible();
+    await expect(cafe.getByText("공개 장소", { exact: true })).toBeVisible();
+    await expect(page.getByText("TEMP · 영업 미확인", { exact: true })).toHaveCount(0);
     const contextEnabled = process.env.COURSE_CONTEXT_V2_ENABLED === "true";
     const hoursLabel = contextEnabled ? "기록상 영업시간에 해당" : "영업시간 확인 필요";
     await expect(meal).toContainText(hoursLabel);

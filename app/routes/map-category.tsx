@@ -58,7 +58,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const page = parsePublicPlacePage(search);
   if (page === null) throw new Response("검색 페이지 번호를 확인해 주세요.", { status: 400, statusText: "INVALID_PAGE" });
   const db = createDb(env.DB);
-  const filters = { categorySlug: params.categorySlug, query: state.query, bbox: state.bbox };
+  const filters = { categorySlug: params.categorySlug, query: state.query, bbox: state.bbox, excludeTempCatalog: true };
   const [pagination, category] = await Promise.all([
     getPublicPlacePage(db, filters, page),
     db.query.categories.findFirst({ columns: { name: true, emoji: true }, where: eq(categories.slug, params.categorySlug) }),
