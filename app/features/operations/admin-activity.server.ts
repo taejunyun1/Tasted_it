@@ -46,7 +46,7 @@ function timestamp(value: unknown) {
   return normalizeActivityTime(value);
 }
 
-async function readDetail(database: D1Database, operationId: string, now: string) {
+async function readAdminOperationDetail(database: D1Database, operationId: string, now: string) {
   const row = await database.prepare(`SELECT o.id,o.kind,o.actor_user_id,o.status,o.created_at,o.expires_at,o.committed_at,
     o.summary_json,o.result_json,c.operation_id AS receipt_id,${AUDIT_COUNT} AS audit_count
     FROM admin_operations o ${RECEIPT_JOIN} WHERE o.id=?`).bind(operationId).first<OperationRow>();
@@ -182,6 +182,6 @@ export async function readAdminActivity(database: D1Database, query: Query, now:
   const last = page.at(-1);
   const nextCursor = raw.length > pageSize && last ? encodeActivityCursor({ version: 1, view: query.view, kind: query.kind,
     cutoff, highWater, afterKey: last.order_key, afterId: last.id }) : null;
-  const detail = query.operationId ? await readDetail(database, query.operationId, now) : null;
+  const detail = query.operationId ? await readAdminOperationDetail(database, query.operationId, now) : null;
   return { rows, nextCursor, cutoff, queriedAt: now, detail, detailMissing: Boolean(query.operationId && !detail), pageSize };
 }

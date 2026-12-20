@@ -305,7 +305,7 @@ async function prepare(db: AppDb, input: Input, runId: string) {
   return { prepared, hasNext, apiCalls, regionCode: uniqueRunRegion(rows.map((row) => row.regionCode)) };
 }
 
-async function run(db: AppDb, input: Input | ApplyInput, mode: "PREVIEW" | "APPLY") {
+async function runCategoryReverification(db: AppDb, input: Input | ApplyInput, mode: "PREVIEW" | "APPLY") {
   const runId = crypto.randomUUID();
   await db.insert(naverLocalCategoryRuns).values({
     id: runId,
@@ -349,9 +349,9 @@ async function run(db: AppDb, input: Input | ApplyInput, mode: "PREVIEW" | "APPL
 }
 
 export function previewNaverCategoryReverification(db: AppDb, input: Input) {
-  return run(db, input, "PREVIEW");
+  return runCategoryReverification(db, input, "PREVIEW");
 }
 
 export function applyNaverCategoryReverification(db: AppDb, input: ApplyInput) {
-  return run(db, input, "APPLY");
+  return runCategoryReverification(db, input, "APPLY");
 }
