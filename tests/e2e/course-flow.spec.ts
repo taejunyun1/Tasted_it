@@ -319,3 +319,31 @@ test("a failed first visit retries the setup screen without applying default con
   expect(new URL(page.url()).search).toBe("");
   await page.screenshot({ path: info.outputPath("course-initial-retry.png"), fullPage: true });
 });
+
+test("compact filter sheet inerts the background while open and restores it on close", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(courseUrl());
+  await expect(page.getByRole("link", { name: "합성 코스 식당", exact: true })).toBeVisible();
+  await expect(page.locator(".course-results")).toHaveJSProperty("inert", false);
+  await page.locator(".course-filter-trigger").click();
+  const sheet = page.locator(".course-filter-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(page.locator(".course-results")).toHaveJSProperty("inert", true);
+  await expect(page.locator(".course-filter-trigger")).toHaveJSProperty("inert", true);
+  await expect(page.locator(".course-hero")).toHaveJSProperty("inert", true);
+  await expect(sheet).toHaveJSProperty("inert", false);
+  const tabbableOutside = await page.evaluate(() => {
+    const sheetEl = document.querySelector(".course-filter-sheet");
+    const focusables = [...document.querySelectorAll("a[href],button:not([disabled]),input,select,summary")]
+      .filter((el) => !sheetEl?.contains(el) && el.getClientRects().length > 0);
+    return focusables.filter((el) => {
+      let node: Element | null = el;
+      while (node) { if (node instanceof HTMLElement && node.inert) return false; node = node.parentElement; }
+      return true;
+    }).length;
+  });
+  expect(tabbableOutside).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".course-results")).toHaveJSProperty("inert", false);
+  await expect(page.locator(".course-filter-trigger")).toHaveJSProperty("inert", false);
+});
