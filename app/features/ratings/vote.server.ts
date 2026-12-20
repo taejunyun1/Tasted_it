@@ -71,7 +71,7 @@ export async function getCurrentVote(
   return (await getCurrentVoteState(db, input))?.value ?? null;
 }
 
-export async function castVote(db: AppDb, input: CastVoteInput): Promise<void> {
+function assertValidVoteInput(input: CastVoteInput) {
   if (input.value !== 1 && input.value !== -1) {
     throw new Error("INVALID_VOTE_VALUE");
   }
@@ -84,31 +84,30 @@ export async function castVote(db: AppDb, input: CastVoteInput): Promise<void> {
     )
   )
     throw new Error("INVALID_FEEDBACK_REASON");
-  const previous = await db.query.currentVotes.findFirst({
-    where: and(
-      eq(currentVotes.placeId, input.placeId),
-      eq(currentVotes.userId, input.userId),
-    ),
-  });
+}
 
-  const previousEvent = previous
-    ? await db.query.voteEvents.findFirst({
-        where: eq(voteEvents.id, previous.eventId),
-      })
-    : null;
+type CurrentVoteRow = typeof currentVotes.$inferSelect;
+type VoteEventRow = typeof voteEvents.$inferSelect;
+
+async function applyFeedbackOnlyUpdate(
+  db: AppDb,
+  input: CastVoteInput,
+  previous: CurrentVoteRow | undefined,
+  previousEvent: VoteEventRow | undefined | null,
+): Promise<boolean> {
   if (
     previous?.value === input.value &&
     previousEvent?.source === "GENERAL" &&
     (await getCurrentVoteState(db, input))?.eventId === previous.eventId
   ) {
-    if (!input.feedback) return;
+    if (!input.feedback) return true;
     const previousFeedback = await db.query.recommendationFeedback.findFirst({
       where: and(
         eq(recommendationFeedback.userId, input.userId),
         eq(recommendationFeedback.placeId, input.placeId),
       ),
     });
-    if (previousFeedback?.value === input.value && previousFeedback.reason === input.feedback.reason) return;
+    if (previousFeedback?.value === input.value && previousFeedback.reason === input.feedback.reason) return true;
     // A reason edit changes preference feedback, not the vote or its integrity history.
     // Guard the current pointer again inside the transaction so a concurrent vote wins.
     const [changed] = await db.batch([
@@ -133,9 +132,12 @@ export async function castVote(db: AppDb, input: CastVoteInput): Promise<void> {
       invalidateVoteTaste(db, { ...input, eventId: previous.eventId, currentEventId: previous.eventId }),
     ]);
     if (changed.length !== 1) throw new Error("VOTE_VERSION_CONFLICT");
-    return;
+    return true;
   }
+  return false;
+}
 
+async function writeVoteChange(db: AppDb, input: CastVoteInput, previous: CurrentVoteRow | undefined) {
   await db.batch([
     db.insert(voteEvents).values({
       id: input.eventId,
@@ -191,34 +193,13 @@ export async function castVote(db: AppDb, input: CastVoteInput): Promise<void> {
       : []),
     invalidateVoteTaste(db, input),
   ]);
-  await markRatingStale(db, input.placeId, input.now);
-  await enqueueRatingRecompute(db, {
-    placeId: input.placeId,
-    reason: "VOTE_CHANGED",
-    now: input.now,
-  });
 }
 
-export async function withdrawVote(
+async function writeVoteWithdrawal(
   db: AppDb,
-  input: Pick<CastVoteInput, "placeId" | "userId" | "now" | "eventId"> & {
-    clearFeedback?: boolean;
-    expectedEventId?: string;
-  },
-): Promise<boolean> {
-  const previous = await db.query.currentVotes.findFirst({
-    where: and(
-      eq(currentVotes.placeId, input.placeId),
-      eq(currentVotes.userId, input.userId),
-    ),
-  });
-  if (!previous) {
-    if (input.expectedEventId) throw new Error("VOTE_VERSION_CONFLICT");
-    return false;
-  }
-  if (input.expectedEventId && input.expectedEventId !== previous.eventId)
-    throw new Error("VOTE_VERSION_CONFLICT");
-
+  input: Pick<CastVoteInput, "placeId" | "userId" | "now" | "eventId"> & { clearFeedback?: boolean },
+  previous: CurrentVoteRow,
+) {
   await db.batch([
     db.insert(voteEvents).select(
       db
@@ -274,7 +255,12 @@ export async function withdrawVote(
     }))
   )
     throw new Error("VOTE_VERSION_CONFLICT");
-  await markRatingStale(db, input.placeId, input.now);
+}
+
+async function enqueueWithdrawalRecompute(
+  db: AppDb,
+  input: Pick<CastVoteInput, "placeId" | "now">,
+) {
   try {
     await enqueueRatingRecompute(db, {
       placeId: input.placeId,
@@ -291,5 +277,55 @@ export async function withdrawVote(
       now: input.now,
     });
   }
+}
+
+export async function castVote(db: AppDb, input: CastVoteInput): Promise<void> {
+  assertValidVoteInput(input);
+  const previous = await db.query.currentVotes.findFirst({
+    where: and(
+      eq(currentVotes.placeId, input.placeId),
+      eq(currentVotes.userId, input.userId),
+    ),
+  });
+
+  const previousEvent = previous
+    ? await db.query.voteEvents.findFirst({
+        where: eq(voteEvents.id, previous.eventId),
+      })
+    : null;
+  if (await applyFeedbackOnlyUpdate(db, input, previous, previousEvent)) return;
+
+  await writeVoteChange(db, input, previous);
+  await markRatingStale(db, input.placeId, input.now);
+  await enqueueRatingRecompute(db, {
+    placeId: input.placeId,
+    reason: "VOTE_CHANGED",
+    now: input.now,
+  });
+}
+
+export async function withdrawVote(
+  db: AppDb,
+  input: Pick<CastVoteInput, "placeId" | "userId" | "now" | "eventId"> & {
+    clearFeedback?: boolean;
+    expectedEventId?: string;
+  },
+): Promise<boolean> {
+  const previous = await db.query.currentVotes.findFirst({
+    where: and(
+      eq(currentVotes.placeId, input.placeId),
+      eq(currentVotes.userId, input.userId),
+    ),
+  });
+  if (!previous) {
+    if (input.expectedEventId) throw new Error("VOTE_VERSION_CONFLICT");
+    return false;
+  }
+  if (input.expectedEventId && input.expectedEventId !== previous.eventId)
+    throw new Error("VOTE_VERSION_CONFLICT");
+
+  await writeVoteWithdrawal(db, input, previous);
+  await markRatingStale(db, input.placeId, input.now);
+  await enqueueWithdrawalRecompute(db, input);
   return true;
 }
