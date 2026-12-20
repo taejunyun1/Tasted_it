@@ -216,6 +216,25 @@ export default function CourseRecommendation({ loaderData }: Route.ComponentProp
     else if (!filtersOpen && changed) filterTriggerRef.current?.focus();
     previousFiltersOpen.current = filtersOpen;
   }, [filtersOpen, isCompact, loaderData.hasSelection]);
+  useEffect(() => {
+    if (!isCompact || !filtersOpen) return;
+    const sheet = filterSheetRef.current;
+    if (!sheet) return;
+    const inerted: HTMLElement[] = [];
+    let node: HTMLElement | null = sheet;
+    while (node.parentElement && node !== document.body) {
+      for (const sibling of Array.from(node.parentElement.children)) {
+        if (sibling === node || !(sibling instanceof HTMLElement) || sibling.inert) continue;
+        if (sibling.classList.contains("course-filter-backdrop")) continue;
+        sibling.inert = true;
+        inerted.push(sibling);
+      }
+      node = node.parentElement;
+    }
+    return () => {
+      for (const element of inerted) element.inert = false;
+    };
+  }, [isCompact, filtersOpen]);
   const handleSheetKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!isCompact || !filtersOpen) return;
     if (event.key === "Escape") {
