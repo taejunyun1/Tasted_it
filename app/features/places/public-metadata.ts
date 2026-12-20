@@ -42,11 +42,19 @@ export function publicPageMeta(input: { title: string; description: string; path
     { property: "og:title", content: input.title },
     { property: "og:description", content: input.description },
     { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary" },
+    { property: "og:site_name", content: "Re:Taste" },
+    { property: "og:locale", content: "ko_KR" },
+    { name: "twitter:card", content: "summary_large_image" },
   ];
   const canonical = canonicalPublicUrl(input.path, input.origin, input.page);
   if (canonical) {
-    descriptors.push({ tagName: "link", rel: "canonical", href: canonical }, { property: "og:url", content: canonical });
+    const origin = new URL(canonical).origin;
+    descriptors.push(
+      { tagName: "link", rel: "canonical", href: canonical },
+      { property: "og:url", content: canonical },
+      { property: "og:image", content: `${origin}/og-image.png` },
+      { name: "twitter:image", content: `${origin}/og-image.png` },
+    );
   }
   if (input.noindex) descriptors.push({ name: "robots", content: "noindex,follow" });
   return descriptors;
