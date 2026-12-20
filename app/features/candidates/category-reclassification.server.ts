@@ -48,6 +48,114 @@ function pageSize(limit: number) {
   return limit;
 }
 
+type ReclassificationRow = {
+  placeId: string;
+  businessLicenseId: string;
+  fromCategoryId: string;
+  fromSlug: string;
+  sourceType: string;
+  businessName: string;
+  businessSubtype: string | null;
+  address: string;
+  exclusionStatus: string | null;
+};
+
+function decideReclassification(
+  row: ReclassificationRow,
+  context: {
+    categoryBySlug: Map<string, typeof categories.$inferSelect>;
+    terminalCategoryIds: ReadonlySet<string>;
+  },
+): ReclassificationWorkItem {
+  const { categoryBySlug, terminalCategoryIds } = context;
+  const dining = classifyLocalDining({ businessName: row.businessName, businessSubtype: row.businessSubtype, sourceType: row.sourceType });
+  const overridden = row.exclusionStatus === "OVERRIDDEN";
+  if (dining.decision === "EXCLUDE" && !overridden) {
+    const exclusionCategory = dining.reasons.includes("CHAIN_STORE")
+      ? "CHAIN_STORE" as const
+      : dining.reasons.includes("ADULT_ENTERTAINMENT")
+        ? "ADULT_ENTERTAINMENT" as const
+        : "NOT_RESTAURANT" as const;
+    const matchedRule = dining.matchedRules.length === 1 && dining.matchedRules[0] === "NAME_NON_FOOD_VENUE"
+      && /(?:pc방|피씨방|피시방)$/iu.test(row.businessName)
+      ? "NAME_PC_BANG"
+      : dining.matchedRules.join("|");
+    if (row.exclusionStatus === "ACTIVE") {
+      return {
+        placeId: row.placeId,
+        businessLicenseId: row.businessLicenseId,
+        fromCategoryId: row.fromCategoryId,
+        fromSlug: row.fromSlug,
+        toSlug: null,
+        toCategoryId: null,
+        exclusionCategory,
+        matchedRule,
+        decision: "KEEP",
+        reason: "이미 자동 제외됨",
+      };
+    }
+    return {
+      placeId: row.placeId,
+      businessLicenseId: row.businessLicenseId,
+      fromCategoryId: row.fromCategoryId,
+      fromSlug: row.fromSlug,
+      toSlug: null,
+      toCategoryId: null,
+      exclusionCategory,
+      matchedRule,
+      decision: "EXCLUDE",
+      reason: `${matchedRule} · 로컬 방문 식당 정책 제외`,
+    };
+  }
+  const classification = classifyCandidate({
+    sourceType: row.sourceType as Parameters<typeof classifyCandidate>[0]["sourceType"],
+    businessSubtype: row.businessSubtype,
+    businessName: row.businessName,
+    address: row.address,
+  });
+  const toCategory = categoryBySlug.get(classification.categorySlug);
+  if (classification.confidence === "CONFLICT" || !toCategory || !terminalCategoryIds.has(toCategory.id)) {
+    return {
+      placeId: row.placeId,
+      businessLicenseId: row.businessLicenseId,
+      fromCategoryId: row.fromCategoryId,
+      fromSlug: row.fromSlug,
+      toSlug: classification.categorySlug,
+      toCategoryId: toCategory?.id ?? null,
+      exclusionCategory: null,
+      matchedRule: null,
+      decision: "CONFLICT",
+      reason: classification.reasons[0] ?? "자동 분류 근거가 충분하지 않음",
+    };
+  }
+  if (row.fromSlug === classification.categorySlug) {
+    return {
+      placeId: row.placeId,
+      businessLicenseId: row.businessLicenseId,
+      fromCategoryId: row.fromCategoryId,
+      fromSlug: row.fromSlug,
+      toSlug: classification.categorySlug,
+      toCategoryId: toCategory.id,
+      exclusionCategory: null,
+      matchedRule: null,
+      decision: "KEEP",
+      reason: classification.reasons[0] ?? "현재 카테고리와 일치",
+    };
+  }
+  return {
+    placeId: row.placeId,
+    businessLicenseId: row.businessLicenseId,
+    fromCategoryId: row.fromCategoryId,
+    fromSlug: row.fromSlug,
+    toSlug: classification.categorySlug,
+    toCategoryId: toCategory.id,
+    exclusionCategory: null,
+    matchedRule: null,
+    decision: "CHANGE",
+    reason: classification.reasons[0] ?? "새 분류 규칙 적용",
+  };
+}
+
 async function getReclassificationWork(db: AppDb, input: { afterPlaceId: string | null; limit: number }) {
   const limit = pageSize(input.limit);
   const conditions = [
@@ -82,94 +190,7 @@ async function getReclassificationWork(db: AppDb, input: { afterPlaceId: string 
   const pageRows = rows.slice(0, limit);
   const categoryBySlug = new Map(categoryRows.map((category) => [category.slug, category]));
   const terminalCategoryIds = getTerminalCategoryIds(categoryRows);
-  const items: ReclassificationWorkItem[] = pageRows.map((row) => {
-    const dining = classifyLocalDining({ businessName: row.businessName, businessSubtype: row.businessSubtype, sourceType: row.sourceType });
-    const overridden = row.exclusionStatus === "OVERRIDDEN";
-    if (dining.decision === "EXCLUDE" && !overridden) {
-      const exclusionCategory = dining.reasons.includes("CHAIN_STORE")
-        ? "CHAIN_STORE" as const
-        : dining.reasons.includes("ADULT_ENTERTAINMENT")
-          ? "ADULT_ENTERTAINMENT" as const
-          : "NOT_RESTAURANT" as const;
-      const matchedRule = dining.matchedRules.length === 1 && dining.matchedRules[0] === "NAME_NON_FOOD_VENUE"
-        && /(?:pc방|피씨방|피시방)$/iu.test(row.businessName)
-        ? "NAME_PC_BANG"
-        : dining.matchedRules.join("|");
-      if (row.exclusionStatus === "ACTIVE") {
-        return {
-          placeId: row.placeId,
-          businessLicenseId: row.businessLicenseId,
-          fromCategoryId: row.fromCategoryId,
-          fromSlug: row.fromSlug,
-          toSlug: null,
-          toCategoryId: null,
-          exclusionCategory,
-          matchedRule,
-          decision: "KEEP",
-          reason: "이미 자동 제외됨",
-        };
-      }
-      return {
-        placeId: row.placeId,
-        businessLicenseId: row.businessLicenseId,
-        fromCategoryId: row.fromCategoryId,
-        fromSlug: row.fromSlug,
-        toSlug: null,
-        toCategoryId: null,
-        exclusionCategory,
-        matchedRule,
-        decision: "EXCLUDE",
-        reason: `${matchedRule} · 로컬 방문 식당 정책 제외`,
-      };
-    }
-    const classification = classifyCandidate({
-      sourceType: row.sourceType as Parameters<typeof classifyCandidate>[0]["sourceType"],
-      businessSubtype: row.businessSubtype,
-      businessName: row.businessName,
-      address: row.address,
-    });
-    const toCategory = categoryBySlug.get(classification.categorySlug);
-    if (classification.confidence === "CONFLICT" || !toCategory || !terminalCategoryIds.has(toCategory.id)) {
-      return {
-        placeId: row.placeId,
-        businessLicenseId: row.businessLicenseId,
-        fromCategoryId: row.fromCategoryId,
-        fromSlug: row.fromSlug,
-        toSlug: classification.categorySlug,
-        toCategoryId: toCategory?.id ?? null,
-        exclusionCategory: null,
-        matchedRule: null,
-        decision: "CONFLICT",
-        reason: classification.reasons[0] ?? "자동 분류 근거가 충분하지 않음",
-      };
-    }
-    if (row.fromSlug === classification.categorySlug) {
-      return {
-        placeId: row.placeId,
-        businessLicenseId: row.businessLicenseId,
-        fromCategoryId: row.fromCategoryId,
-        fromSlug: row.fromSlug,
-        toSlug: classification.categorySlug,
-        toCategoryId: toCategory.id,
-        exclusionCategory: null,
-        matchedRule: null,
-        decision: "KEEP",
-        reason: classification.reasons[0] ?? "현재 카테고리와 일치",
-      };
-    }
-    return {
-      placeId: row.placeId,
-      businessLicenseId: row.businessLicenseId,
-      fromCategoryId: row.fromCategoryId,
-      fromSlug: row.fromSlug,
-      toSlug: classification.categorySlug,
-      toCategoryId: toCategory.id,
-      exclusionCategory: null,
-      matchedRule: null,
-      decision: "CHANGE",
-      reason: classification.reasons[0] ?? "새 분류 규칙 적용",
-    };
-  });
+  const items: ReclassificationWorkItem[] = pageRows.map((row) => decideReclassification(row, { categoryBySlug, terminalCategoryIds }));
   return {
     items,
     hasNext: rows.length > limit,
