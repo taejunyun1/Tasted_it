@@ -36,6 +36,16 @@ it("uses the public place name rather than its technical slug for share metadata
   expect(failure).toContainEqual({ name: "robots", content: "noindex,follow" });
 });
 
+it("emits the brand share card image with the canonical origin on public pages", () => {
+  const page = publicPageMeta({ title: "t", description: "d", path: "/places", origin: "https://public.example" });
+  expect(page).toContainEqual({ property: "og:image", content: "https://public.example/og-image.png" });
+  expect(page).toContainEqual({ name: "twitter:card", content: "summary_large_image" });
+  expect(page).toContainEqual({ property: "og:site_name", content: "Re:Taste" });
+  expect(page).toContainEqual({ property: "og:locale", content: "ko_KR" });
+  const detail = placePageMeta({ ...place }, "https://public.example");
+  expect(detail).toContainEqual({ property: "og:image", content: "https://public.example/og-image.png" });
+});
+
 it("uses configured or known request origins without trusting injected host values", () => {
   expect(resolvePublicOrigin("https://evil.example/places/x", "https://public.example/")).toBe("https://public.example");
   expect(resolvePublicOrigin("http://127.0.0.1:5181/places/x")).toBe("http://127.0.0.1:5181");
