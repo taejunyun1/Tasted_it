@@ -12,26 +12,30 @@ describe("place suggestion approval action wiring", () => {
     expect(transitionAt).toBeGreaterThan(-1);
     expect(reviewCheckAt).toBeGreaterThan(transitionAt);
     expect(approveAt).toBeLessThan(reviewCheckAt);
-    expect(route).toContain("approvePlaceSuggestion");
+    expect(route).toContain("handleApproveSuggestion");
     expect(route).toContain("listReviewablePlaceSuggestions");
     expect(route).toContain("PlaceSuggestionReviewCard");
     expect(route).toContain("회원 장소 제안");
     expect(route).toContain("query.step === 1");
+
+    const module = readFileSync("app/features/operations/admin-place-operation-intents.server.ts", "utf8");
+    expect(module).toContain("approvePlaceSuggestion");
   });
 
   it("keeps map confirmation fields and on-screen suggestion errors", () => {
     const route = readFileSync("app/routes/admin-place-operations.tsx", "utf8");
     const card = readFileSync("app/components/admin/PlaceSuggestionReviewCard.tsx", "utf8");
+    const module = readFileSync("app/features/operations/admin-place-operation-intents.server.ts", "utf8");
 
     expect(card).toContain('name="intent" value="approve-suggestion"');
     expect(card).toContain("PlaceLocationPicker");
     expect(card).toContain('mode="ADMIN"');
     expect(card).toContain("초안 승인");
     expect(card).toContain('placeholder="승인 근거"');
-    expect(route).toContain("suggestionApprovalErrorMessage");
+    expect(module).toContain("suggestionApprovalErrorMessage");
     expect(card.match(/name="expectedRevision"/g)).toHaveLength(2);
     expect(route).toContain("item.decisionRevision");
-    expect(route).toContain("conflict ? 409");
+    expect(module).toContain("conflict ? 409");
     expect(route).toContain("suggestionApprovalNotice");
     expect(card).not.toContain("생성한 초안 보기");
   });

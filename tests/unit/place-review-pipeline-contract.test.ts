@@ -16,9 +16,10 @@ describe("place review selection controls", () => {
     const route = readFileSync("app/routes/admin-place-operations.tsx", "utf8");
     const component = readFileSync("app/components/admin/PlaceReviewPipeline.tsx", "utf8");
 
-    const naverBranch=route.slice(route.indexOf('if (intent === "verify-review-items-with-naver")'),route.indexOf('if (intent === "auto-verify-review-item-with-naver")'));
+    const module = readFileSync("app/features/operations/admin-place-operation-intents.server.ts", "utf8");
+    const naverBranch=module.slice(module.indexOf('export async function handleVerifyReviewItemsWithNaver'),module.indexOf('export async function handleAutoVerifyReviewItemWithNaver'));
     expect(naverBranch).not.toContain("redirect(");
-    expect(route).toContain("nextStep: 3");
+    expect(naverBranch).toContain("nextStep: 3");
     expect(component).not.toContain("useNavigate");
     expect(component).not.toContain("navigate(buildPlaceReviewNextStepHref(query)");
     expect(component).toContain("NAVER 확인 후 카테고리 확정 단계 보기");
@@ -47,7 +48,8 @@ describe("place review selection controls", () => {
     expect(component).toContain("선택 주소 저장");
     expect(component).toContain("확인필요");
     expect(route).toContain('intent === "auto-verify-review-item-with-naver"');
-    expect(route).toContain("const workItemId = workItemIds[0]!");
+    const module2 = readFileSync("app/features/operations/admin-place-operation-intents.server.ts", "utf8");
+    expect(module2).toContain("const workItemId = workItemIds[0]!");
     expect(route).toContain('intent === "approve-manual-review-evidence"');
   });
 
