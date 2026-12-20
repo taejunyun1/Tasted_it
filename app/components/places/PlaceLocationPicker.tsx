@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   isSupportedRegionAddress,
@@ -10,6 +10,9 @@ import {
   validateAdjustedCoordinate,
 } from "../../features/maps/place-location";
 import { loadNaverMaps } from "../../features/maps/naver-map-sdk";
+import { useLocationPickerMap } from "../../features/maps/use-location-picker-map";
+import { LocationCandidates } from "./place-location-candidates";
+import { LocationMapPanel } from "./place-location-map-panel";
 
 type PlaceLocationPickerProps = {
   clientId: string;
@@ -165,36 +168,7 @@ export function PlaceLocationPicker({
     onConfirmedChange?.(true);
   }
 
-  useEffect(() => {
-    if (!origin || !adjusted || !mapElementRef.current || typeof window === "undefined") return;
-    let disposed = false;
-    let marker: naver.maps.Marker | null = null;
-    let dragListener: unknown;
-    let map: naver.maps.Map | null = null;
-
-    void loadNaverMaps(clientId, { requireGeocoder: true }).then((sdk) => {
-      if (disposed || !mapElementRef.current) return;
-      const position = new sdk.maps.LatLng(adjusted.latitude, adjusted.longitude);
-      map = new sdk.maps.Map(mapElementRef.current, { center: position, zoom: 16, zoomControl: true });
-      marker = new sdk.maps.Marker({ map, position, draggable: true });
-      dragListener = sdk.maps.Event.addListener(marker, "dragend", () => {
-        const nextPosition = marker?.getPosition();
-        if (!nextPosition) return;
-        updateAdjusted({ latitude: nextPosition.lat(), longitude: nextPosition.lng() });
-      });
-    }).catch(() => {
-      if (!disposed) setError("지도를 불러오지 못했어요. 위치를 다시 검색해 주세요.");
-    });
-
-    return () => {
-      disposed = true;
-      if (dragListener) window.naver?.maps.Event.removeListener(dragListener);
-      marker?.setMap(null);
-      map?.destroy();
-    };
-  // adjusted values deliberately recreate the simple marker state after a nudge.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adjusted?.latitude, adjusted?.longitude, clientId, origin?.latitude, origin?.longitude]);
+  useLocationPickerMap({ clientId, origin, adjusted, mapElementRef, onAdjusted: updateAdjusted, onError: setError });
 
   const prefix = namePrefix;
   const hasMap = mapVisible && origin !== null && adjusted !== null;
@@ -245,42 +219,19 @@ export function PlaceLocationPicker({
       {error && <p className="place-location-error" role="alert">{error}</p>}
 
       {candidates.length > 0 && (
-        <fieldset className="place-location-candidates">
-          <legend>찾은 주소</legend>
-          {candidates.map((candidate, index) => (
-            <button
-              key={`${candidate.address}-${candidate.coordinate.latitude}-${candidate.coordinate.longitude}`}
-              className="place-location-candidate"
-              type="button"
-              aria-pressed={origin?.latitude === candidate.coordinate.latitude && origin.longitude === candidate.coordinate.longitude}
-              onClick={() => selectCandidate(candidate)}
-            >
-              <span>
-                <b>{candidate.roadAddress ?? candidate.jibunAddress ?? candidate.address}</b>
-                {candidate.roadAddress && candidate.jibunAddress && <small>{candidate.jibunAddress}</small>}
-                <i>후보 {index + 1} · 지도에서 확인</i>
-              </span>
-              <em aria-hidden="true">선택</em>
-            </button>
-          ))}
-        </fieldset>
+        <LocationCandidates candidates={candidates} origin={origin} onSelect={selectCandidate} />
       )}
 
       {hasMap && (
-        <div className="place-location-map-wrap">
-          <div className="place-location-map" ref={mapElementRef} aria-label="선택한 장소 위치 지도" />
-          <div className="place-location-controls" aria-label="핀 위치 미세 조정">
-            <button type="button" onClick={() => origin && updateAdjusted(origin)}>원래 위치</button>
-            <button type="button" onClick={() => adjusted && updateAdjusted(nudgeCoordinate(adjusted, "UP"))}>10m 위</button>
-            <button type="button" onClick={() => adjusted && updateAdjusted(nudgeCoordinate(adjusted, "DOWN"))}>10m 아래</button>
-            <button type="button" onClick={() => adjusted && updateAdjusted(nudgeCoordinate(adjusted, "LEFT"))}>10m 왼쪽</button>
-            <button type="button" onClick={() => adjusted && updateAdjusted(nudgeCoordinate(adjusted, "RIGHT"))}>10m 오른쪽</button>
-          </div>
-          {mode === "ADMIN" && adjusted && (
-            <small className="place-location-coordinate">선택 좌표: {adjusted.latitude.toFixed(5)}, {adjusted.longitude.toFixed(5)}</small>
-          )}
-          <button className="place-location-confirm" type="button" onClick={confirmLocation} disabled={!canConfirm}>이 위치로 확정</button>
-        </div>
+        <LocationMapPanel
+          mapElementRef={mapElementRef}
+          origin={origin}
+          adjusted={adjusted}
+          mode={mode}
+          canConfirm={canConfirm}
+          onAdjusted={updateAdjusted}
+          onConfirm={confirmLocation}
+        />
       )}
 
       <input type="hidden" name={inputName(prefix, "latitude")} value={confirmed && adjusted ? adjusted.latitude : ""} />
