@@ -5,7 +5,14 @@
 	"packageManager": "pnpm@10.34.5",
 	"pnpm": {
 		"overrides": {
-			"workerd": "1.20261022.1"
+			"workerd": "1.20261022.1",
+			"sharp": ">=0.35.5",
+			"undici": ">=7.30.1",
+			"ws": ">=8.23.0",
+			"source-map-js": ">=1.2.2",
+			"zod": ">=4.6.6",
+			"semver@^7": ">=7.8.6",
+			"nanoid": ">=3.3.18"
 		}
 	},
 	"engines": {
@@ -53,8 +60,8 @@
 		"drizzle-kit": "^0.31.10",
 		"tailwindcss": "^4.2.2",
 		"typescript": "7.0.2",
-		"vite": "^8.0.3",
-		"vitest": "^4.1.10",
+		"vite": "^8.4.4",
+		"vitest": "^4.1.12",
 		"wrangler": "^4.118.0"
 	}
 }
