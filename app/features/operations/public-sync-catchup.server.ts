@@ -55,29 +55,14 @@ function runSummary(run: NonNullable<Awaited<ReturnType<typeof findResumablePubl
   };
 }
 
-export async function runPublicSyncCatchup(db: AppDb, input: CatchupPayload & {
-  serviceKey: string;
-  fetcher?: typeof fetch;
-  retrySleep?: (ms: number) => Promise<void>;
-  batchSleep?: (ms: number) => Promise<void>;
-  now?: string;
-}) {
-  const now = () => input.now ?? new Date().toISOString();
-  const batches: Array<{
-    batch: number;
-    claimed: boolean;
-    completed: boolean;
-    fetched: number;
-    inserted: number;
-    updated: number;
-    nextPage: number;
-    status: string | null;
-  }> = [];
-  let stopReason: "COMPLETED" | "FAILED" | "CLAIM_LOST" | "BATCH_LIMIT" = "BATCH_LIMIT";
-  let errorCode: string | null = null;
-  let lastRun: PublicSyncRun | undefined = await findResumablePublicSync(db, input);
-  let restartedFromRunId: string | null = null;
+async function recoverExhaustedRun(
+  db: AppDb,
+  input: CatchupPayload & { now?: string },
+  lastRun: PublicSyncRun | undefined,
+  now: () => string,
+): Promise<{ lastRun: PublicSyncRun | undefined; continuedRunId: string | null; restartedFromRunId: string | null }> {
   let continuedRunId: string | null = null;
+  let restartedFromRunId: string | null = null;
 
   if (input.restartExhausted && input.continueExhausted) throw new Error("PUBLIC_SYNC_EXHAUSTED_MODE_CONFLICT");
 
@@ -138,6 +123,40 @@ export async function runPublicSyncCatchup(db: AppDb, input: CatchupPayload & {
     lastRun = undefined;
   }
 
+  return { lastRun, continuedRunId, restartedFromRunId };
+}
+
+type CatchupBatchRecord = {
+  batch: number;
+  claimed: boolean;
+  completed: boolean;
+  fetched: number;
+  inserted: number;
+  updated: number;
+  nextPage: number;
+  status: string | null;
+};
+
+async function executeCatchupBatches(
+  db: AppDb,
+  input: CatchupPayload & {
+    serviceKey: string;
+    fetcher?: typeof fetch;
+    retrySleep?: (ms: number) => Promise<void>;
+    batchSleep?: (ms: number) => Promise<void>;
+    now?: string;
+  },
+  lastRun: PublicSyncRun | undefined,
+): Promise<{
+  batches: CatchupBatchRecord[];
+  stopReason: "COMPLETED" | "FAILED" | "CLAIM_LOST" | "BATCH_LIMIT";
+  errorCode: string | null;
+  lastRun: PublicSyncRun | undefined;
+}> {
+  const batches: CatchupBatchRecord[] = [];
+  let stopReason: "COMPLETED" | "FAILED" | "CLAIM_LOST" | "BATCH_LIMIT" = "BATCH_LIMIT";
+  let errorCode: string | null = null;
+
   for (let batch = 1; batch <= input.batchCount; batch += 1) {
     try {
       const result = await syncPublicDataBatch(db, {
@@ -170,6 +189,21 @@ export async function runPublicSyncCatchup(db: AppDb, input: CatchupPayload & {
     }
     if (batch < input.batchCount) await (input.batchSleep ?? wait)(PUBLIC_SYNC_CATCHUP_BATCH_DELAY_MS);
   }
+
+  return { batches, stopReason, errorCode, lastRun };
+}
+
+export async function runPublicSyncCatchup(db: AppDb, input: CatchupPayload & {
+  serviceKey: string;
+  fetcher?: typeof fetch;
+  retrySleep?: (ms: number) => Promise<void>;
+  batchSleep?: (ms: number) => Promise<void>;
+  now?: string;
+}) {
+  const now = () => input.now ?? new Date().toISOString();
+  const firstRun = await findResumablePublicSync(db, input);
+  const { continuedRunId, restartedFromRunId, lastRun: runAfterRecovery } = await recoverExhaustedRun(db, input, firstRun, now);
+  const { batches, stopReason, errorCode, lastRun } = await executeCatchupBatches(db, input, runAfterRecovery);
 
   const summary = {
     sourceType: input.sourceType,
