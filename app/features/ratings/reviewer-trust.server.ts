@@ -28,11 +28,7 @@ async function sha256(value: string) {
     .join("");
 }
 
-export async function refreshReviewerTrust(db: AppDb, input: { now: string }) {
-  const [config, moderationEpoch] = await Promise.all([
-    getActiveRatingConfig(db, input.now),
-    getPublicationEpoch(db),
-  ]);
+async function loadActiveEligibleVotes(db: AppDb) {
   const rows = await db
     .select({
       placeId: currentVotes.placeId,
@@ -54,7 +50,10 @@ export async function refreshReviewerTrust(db: AppDb, input: { now: string }) {
   const active = rows.filter(
     (row) => !row.invalidatedEventId && (row.value === 1 || row.value === -1),
   );
+  return active;
+}
 
+function deriveTrustInputs(active: Awaited<ReturnType<typeof loadActiveEligibleVotes>>, config: { minimumVisibleSamples: number }) {
   const userVotesByPlace = new Map<string, VoteValue[]>();
   const reviewerVotes = active
     .filter((row) => row.source === "REVIEWER")
@@ -77,11 +76,22 @@ export async function refreshReviewerTrust(db: AppDb, input: { now: string }) {
     const total = votes.reduce<number>((sum, vote) => sum + vote, 0);
     if (total !== 0) consensus.set(placeId, total > 0 ? 1 : -1);
   }
+  return { reviewerVotes, consensus };
+}
 
-  const reviewerIds = [
-    ...new Set(reviewerVotes.map((vote) => vote.reviewerId)),
-  ].sort();
-  const previous = await getCurrentReviewerReliability(db, { reviewerIds, configId: config.id, moderationEpoch });
+async function refreshReliabilitySnapshots(
+  db: AppDb,
+  deps: {
+    reviewerIds: string[];
+    reviewerVotes: { reviewerId: string; placeId: string; value: VoteValue }[];
+    consensus: Map<string, VoteValue>;
+    config: Awaited<ReturnType<typeof getActiveRatingConfig>>;
+    moderationEpoch: number;
+    previous: Awaited<ReturnType<typeof getCurrentReviewerReliability>>;
+    input: { now: string };
+  },
+): Promise<Set<string>> {
+  const { reviewerIds, reviewerVotes, consensus, config, moderationEpoch, previous, input } = deps;
   const changedReviewers = new Set<string>();
   for (const reviewerId of reviewerIds) {
     const comparable = reviewerVotes.filter(
@@ -135,7 +145,19 @@ export async function refreshReviewerTrust(db: AppDb, input: { now: string }) {
     ]);
     if (activation?.meta.changes === 1) changedReviewers.add(reviewerId);
   }
+  return changedReviewers;
+}
 
+async function syncReviewerSimilarityEdges(
+  db: AppDb,
+  deps: {
+    reviewerVotes: { reviewerId: string; placeId: string; value: VoteValue }[];
+    config: Awaited<ReturnType<typeof getActiveRatingConfig>>;
+    moderationEpoch: number;
+    input: { now: string };
+  },
+) {
+  const { reviewerVotes, config, moderationEpoch, input } = deps;
   const clusters = buildReviewerClusters(reviewerVotes);
   const nextEdges = clusters.flatMap((cluster) =>
     cluster.edges.map((edge) => ({
@@ -186,6 +208,27 @@ export async function refreshReviewerTrust(db: AppDb, input: { now: string }) {
         })),
       );
   }
+  return { edgesChanged, clusterCount: clusters.length, edgeCount: nextEdges.length };
+}
+
+export async function refreshReviewerTrust(db: AppDb, input: { now: string }) {
+  const [config, moderationEpoch] = await Promise.all([
+    getActiveRatingConfig(db, input.now),
+    getPublicationEpoch(db),
+  ]);
+  const active = await loadActiveEligibleVotes(db);
+  const { reviewerVotes, consensus } = deriveTrustInputs(active, config);
+
+  const reviewerIds = [
+    ...new Set(reviewerVotes.map((vote) => vote.reviewerId)),
+  ].sort();
+  const previous = await getCurrentReviewerReliability(db, { reviewerIds, configId: config.id, moderationEpoch });
+  const changedReviewers = await refreshReliabilitySnapshots(db, {
+    reviewerIds, reviewerVotes, consensus, config, moderationEpoch, previous, input,
+  });
+  const { edgesChanged, clusterCount, edgeCount } = await syncReviewerSimilarityEdges(db, {
+    reviewerVotes, config, moderationEpoch, input,
+  });
 
   const changedPlaces = [...new Set(reviewerVotes
     .filter(vote => edgesChanged || changedReviewers.has(vote.reviewerId))
@@ -200,8 +243,8 @@ export async function refreshReviewerTrust(db: AppDb, input: { now: string }) {
   }
   return {
     reviewers: reviewerIds.length,
-    similarityClusters: clusters.length,
-    similarityEdges: nextEdges.length,
+    similarityClusters: clusterCount,
+    similarityEdges: edgeCount,
     changedPlaces: changedPlaces.length,
   };
 }
