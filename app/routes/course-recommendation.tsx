@@ -20,7 +20,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const parsed = parseCourseOptions(url.search, new Date());
   const db = createDb(env.DB);
   if (!parsed.hasSelection) {
-    const groups = await listPublicCategoryGroups(db);
+    const groups = await listPublicCategoryGroups(db, { excludeTempCatalog: true });
     return { ...parsed, categories: groups.filter((group) => group.slug !== "cafe-dessert").flatMap((group) => group.children), courses: [] };
   }
   const result = await recommendCourses(db, {

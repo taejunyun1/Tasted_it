@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { createDb } from "../../app/db/client.server";
-import { getPlaceBySlug, listPlaces } from "../../app/features/places/place.server";
+import { getPlaceBySlug, listPlaces, listRecommendationCandidates } from "../../app/features/places/place.server";
 import { commitTempPublication, confirmTempCoordinateEvidence, geocodeNextTempEntry, getTempPhoto, prepareTempPublication, readVerifiedTempPhoto, sha256, stageTempCatalog, tempCatalogStatus } from "../../app/features/temp-catalog/temp-catalog.server";
 import { photoObjectKey, TEMP_SOURCE_HASH, type TempManifest } from "../../app/features/temp-catalog/temp-catalog";
 import { buildTemp100PublicationSql } from "../../scripts/temp100-publication-sql.mjs";
@@ -107,7 +107,9 @@ describe("TEMP catalog publication", () => {
     commitInput.operationId = refreshed.operationId;
     await commitTempPublication(env.DB, env.REVIEW_PHOTOS, commitInput);
     expect((await commitTempPublication(env.DB, env.REVIEW_PHOTOS, commitInput)).replayed).toBe(true);
-    const photoArgs = { request: new Request("https://example.com/temp-photos/test"), params: { entryId: `${staged.batchId}-temp100-001` } } as never;
+    const publicPhotoArgs = { request: new Request("https://example.com/temp-photos/test"), params: { entryId: `${staged.batchId}-temp100-001` } } as never;
+    expect((await tempPhotoLoader(publicPhotoArgs)).status).toBe(404);
+    const photoArgs = { request: new Request("https://example.com/temp-photos/test", { headers: { Cookie: `retaste_session=${input.sessionId}` } }), params: { entryId: `${staged.batchId}-temp100-001` } } as never;
     const photoResponse = await tempPhotoLoader(photoArgs);
     expect(photoResponse.status).toBe(200);
     expect(new TextDecoder().decode(await photoResponse.arrayBuffer())).toBe("synthetic image");
@@ -123,7 +125,14 @@ describe("TEMP catalog publication", () => {
     const list = await listPlaces(createDb(env.DB), { tempOnly: true, query: first.name.split(" 식당 ")[0] });
     expect(list).toHaveLength(100);
     expect(list.every((p) => p.positive === 0 && p.negative === 0 && p.tempCatalog)).toBe(true);
-    expect((await getPlaceBySlug(createDb(env.DB), `${staged.batchId}-temp100-002`)).tempCatalog?.photoUrl).toBeTruthy();
+    const browse = await listPlaces(createDb(env.DB), { excludeTempCatalog: true, query: first.name.split(" 식당 ")[0] });
+    expect(browse.map((place) => place.id)).toEqual([canonicalId]);
+    const recommendations = await listRecommendationCandidates(createDb(env.DB), { query: first.name.split(" 식당 ")[0] });
+    expect(recommendations.map((place) => place.id)).toEqual([canonicalId]);
+    const canonicalDetail = await getPlaceBySlug(createDb(env.DB), canonicalId);
+    expect(canonicalDetail).toMatchObject({ id: canonicalId });
+    expect(canonicalDetail.tempCatalog).toBeUndefined();
+    await expect(getPlaceBySlug(createDb(env.DB), `${staged.batchId}-temp100-002`)).rejects.toMatchObject({ status: 404 });
     expect(await getTempPhoto(env.DB, `${staged.batchId}-temp100-001`)).toMatchObject({ contentType: "image/jpeg" });
     const withdraw = await prepareTempPublication(env.DB, env.REVIEW_PHOTOS, { ...input, batchId: staged.batchId, now, publish: false });
     await commitTempPublication(env.DB, env.REVIEW_PHOTOS, { ...input, now, operationId: withdraw.operationId, kind: "TEMP_UNPUBLISH" });

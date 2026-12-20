@@ -9,6 +9,7 @@ import { readBoundedBody } from "../features/http/bounded-body";
 import { isSameOriginMutation } from "../features/http/same-origin";
 import { getSaved, setSavedAndRefreshTaste } from "../features/saves/save.server";
 import { getPlaceBySlug } from "../features/places/place.server";
+import { isLoopbackHostname } from "../features/places/public-place-browse";
 import { mergeGuestTasteSessionFromRequest } from "../features/onboarding/guest-merge.server";
 import { getOrCreateGuestSession, readGuestSessionId } from "../features/onboarding/guest-session.server";
 import { activeGuestChoiceSession, consumeGuestSaveWriteLimit, getGuestSavedPlace, setGuestSavedPlace } from "../features/onboarding/guest-saves.server";
@@ -36,10 +37,10 @@ export async function readGuestSaveForm(request: Request) {
   }
   return values;
 }
-async function assertPublicPlace(db: ReturnType<typeof createDb>, placeId: string) {
+async function assertPublicPlace(db: ReturnType<typeof createDb>, placeId: string, request: Request) {
   const place = await db.query.places.findFirst({ where: eq(places.id, placeId), columns: { slug: true } });
   if (!place) throw new Response(null, { status: 404 });
-  await getPlaceBySlug(db, place.slug);
+  await getPlaceBySlug(db, place.slug, { includeTempCatalog: isLoopbackHostname(new URL(request.url).hostname) });
 }
 export async function loader({ request }: Route.LoaderArgs) {
   if (env.ONBOARDING_ENABLED !== "true") return json({ ok: false, message: "임시 저장을 현재 사용할 수 없습니다." }, 404);
@@ -47,7 +48,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     const placeId = new URL(request.url).searchParams.get("placeId");
     if (!placeId || placeId.length > 120) return json({ ok: false, message: "장소를 확인해 주세요." }, 400);
     const db = createDb(env.DB); const now = new Date().toISOString();
-    await assertPublicPlace(db, placeId);
+    await assertPublicPlace(db, placeId, request);
     const user = await getOptionalUser(request);
     if (user) return json({ ok: true, saved: await getSaved(db, { userId: user.id, placeId }), signedIn: true, expired: false });
     const sessionId = readGuestSessionId(request);
@@ -78,7 +79,7 @@ export async function action({ request }: Route.ActionArgs) {
     const parsed = saveSchema.safeParse(form);
     if (!parsed.success) return rejected("요청 내용을 확인해 주세요.", 400);
     const { placeId } = parsed.data; const saved = parsed.data.saved === "true";
-    await assertPublicPlace(db, placeId);
+    await assertPublicPlace(db, placeId, request);
     if (user) {
       choiceWriteStarted = true;
       await setSavedAndRefreshTaste(db, { userId: user.id, placeId, saved, now });

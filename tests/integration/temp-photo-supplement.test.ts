@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import { createDb } from "../../app/db/client.server";
-import { getPlaceBySlug } from "../../app/features/places/place.server";
+import { getPlaceBySlug, listPlaces } from "../../app/features/places/place.server";
 import { sha256 } from "../../app/features/temp-catalog/temp-catalog.server";
 import { TEMP_PHOTO_TARGET_BATCH, supplementalPhotoKey, type TempPhotoSupplementManifest } from "../../app/features/temp-catalog/temp-photo-supplement";
 import { buildTempPhotoSupplementSql } from "../../scripts/temp-photo-supplement-sql.mjs";
@@ -11,6 +11,8 @@ it("atomically supplements only 77 empty photos and withdraws without changing c
   const now = "2026-11-14T03:00:00.000Z", target = TEMP_PHOTO_TARGET_BATCH, admin = `admin-${crypto.randomUUID()}`;
   const hash = await sha256("synthetic supplement bytes");
   await env.DB.prepare("INSERT INTO users(id,email,display_name,role,created_at,updated_at) VALUES(?,?,?,'ADMIN',?,?)").bind(admin, `${admin}@example.test`, "합성 관리자", now, now).run();
+  const sessionId = `session-${admin}`;
+  await env.DB.prepare("INSERT INTO sessions(id,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(sessionId, admin, "2099-01-01T00:00:00.000Z", now).run();
   await env.DB.prepare("INSERT INTO temp_catalog_batches(id,source_hash,manifest_hash,status,created_at,updated_at) VALUES(?,?,?,'PUBLISHED',?,?)").bind(target, "a".repeat(64), "b".repeat(64), now, now).run();
   const supplements: TempPhotoSupplementManifest["entries"] = [];
   for (let i = 1; i <= 100; i++) {
@@ -51,13 +53,17 @@ it("atomically supplements only 77 empty photos and withdraws without changing c
   expect(await env.DB.prepare("SELECT count(*) count FROM admin_audit_logs WHERE action='TEMP_PHOTO_SUPPLEMENT_APPLIED'").first()).toEqual({ count: 1 });
   expect((await env.DB.prepare("SELECT payload_json FROM temp_catalog_entries ORDER BY id").all()).results).toEqual(before.results);
   expect((await env.DB.prepare("SELECT id,name,status,address,hero_image_url FROM places ORDER BY id").all()).results).toEqual(canonicalBefore.results);
-  const place = await getPlaceBySlug(createDb(env.DB), firstId);
-  expect(place.heroImageUrl).toBe(`/temp-photos/${firstId}`);
-  expect(place.tempCatalog?.photoSupplement?.rightsStatus).toBe("UNVERIFIED");
-  expect((await getPlaceBySlug(createDb(env.DB), `${target}-temp100-001`)).heroImageUrl).toBe("/original.jpg");
+  await expect(getPlaceBySlug(createDb(env.DB), firstId)).rejects.toMatchObject({ status: 404 });
+  const visibleTempPlaces = await listPlaces(createDb(env.DB), { tempOnly: true, query: "합성 식당" });
+  const place = visibleTempPlaces.find((row) => row.id === firstId);
+  expect(place?.heroImageUrl).toBe(`/temp-photos/${firstId}`);
+  expect(place?.tempCatalog?.photoSupplement?.rightsStatus).toBe("UNVERIFIED");
+  expect(visibleTempPlaces.find((row) => row.id === `${target}-temp100-001`)?.heroImageUrl).toBe("/original.jpg");
   const firstPhoto = manifest.entries[0];
   await env.REVIEW_PHOTOS.put(supplementalPhotoKey(target, firstPhoto), "synthetic supplement bytes", { httpMetadata: { contentType: "image/jpeg" } });
-  const request = { request: new Request("https://example.test/photo"), params: { entryId: firstId } } as never;
+  const publicRequest = { request: new Request("https://example.test/photo"), params: { entryId: firstId } } as never;
+  expect((await photoLoader(publicRequest)).status).toBe(404);
+  const request = { request: new Request("https://example.test/photo", { headers: { Cookie: `retaste_session=${sessionId}` } }), params: { entryId: firstId } } as never;
   expect((await photoLoader(request)).status).toBe(200);
   await env.DB.prepare("UPDATE places SET status='HIDDEN' WHERE id=?").bind(firstId).run();
   expect((await photoLoader(request)).status).toBe(404);
@@ -67,7 +73,7 @@ it("atomically supplements only 77 empty photos and withdraws without changing c
   await env.DB.prepare(withdraw.sql).run();
   await env.DB.prepare(fresh.sql).run();
   expect((await photoLoader(request)).status).toBe(404);
-  expect((await getPlaceBySlug(createDb(env.DB), firstId)).heroImageUrl).toBeNull();
+  expect((await listPlaces(createDb(env.DB), { tempOnly: true, query: "합성 식당" })).find((row) => row.id === firstId)?.heroImageUrl).toBeNull();
   expect(await env.DB.prepare("SELECT count(*) count FROM admin_audit_logs WHERE action='TEMP_PHOTO_SUPPLEMENT_WITHDRAWN'").first()).toEqual({ count: 1 });
   await expect(env.DB.prepare("UPDATE temp_photo_supplements SET payload_json='{}' WHERE entry_id=?").bind(firstId).run()).rejects.toThrow("TEMP_PHOTO_IMMUTABLE");
 });

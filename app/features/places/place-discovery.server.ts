@@ -9,7 +9,7 @@ export async function getPlaceDiscovery(
   input: { categorySlug?: string; bbox: [number, number, number, number]; center: DiscoveryCenter; now: string },
 ) {
   const [places, goldenPicks] = await Promise.all([
-    listPlaces(db, { categorySlug: input.categorySlug, bbox: input.bbox, limit: 100 }),
+    listPlaces(db, { categorySlug: input.categorySlug, bbox: input.bbox, limit: 100, excludeTempCatalog: true }),
     listActiveGoldenPicks(db, input.now),
   ]);
   return buildDiscoverySections(places, goldenPicks, input.center);
