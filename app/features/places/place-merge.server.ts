@@ -75,9 +75,56 @@ export function buildPlaceMergeStatements(
   if (input.targetPlaceId === input.sourcePlaceId)
     throw new Error("MERGE_SAME_PLACE");
   if (!input.reason.trim()) throw new Error("MERGE_REASON_REQUIRED");
-  const { target, source, sourceVotes, sourceCategories } = snapshot;
+  const { target, source } = snapshot;
   if (!target || !source || target.id !== input.targetPlaceId || source.id !== input.sourcePlaceId)
     throw new Error("MERGE_PLACE_NOT_FOUND");
+  const statements: BatchItem<"sqlite">[] = [
+    ...buildVoteForwardingStatements(db, input, snapshot),
+    ...buildSaveForwardingStatements(db, snapshot),
+    ...buildCategoryForwardingStatements(db, snapshot),
+    ...buildReferenceForwardingStatements(db, input, snapshot),
+  ];
+  statements.push(
+    db
+      .insert(placeRevisions)
+      .values({
+        id: crypto.randomUUID(),
+        placeId: target.id,
+        actorUserId: input.actorUserId,
+        action: "MERGE",
+        reason: input.reason.trim(),
+        beforeJson: JSON.stringify({ target, source }),
+        afterJson: JSON.stringify({
+          targetPlaceId: target.id,
+          absorbedPlaceId: source.id,
+          sourceStatus: "HIDDEN",
+        }),
+        sourceType: "PLACE_MERGE",
+        sourceId: source.id,
+        createdAt: input.now,
+      }),
+    db
+      .insert(adminAuditLogs)
+      .values({
+        id: crypto.randomUUID(),
+        actorUserId: input.actorUserId,
+        action: "MERGE_PLACES",
+        targetType: "PLACE",
+        targetId: target.id,
+        beforeState: JSON.stringify({ target, source }),
+        afterState: sql`json_object('absorbedPlaceId',${source.id},'voteForwardPolicy','GENERAL_ONLY_CAS','voteForwards',json((select coalesce(json_group_array(json_object('sourceEventId',forwarded.previous_event_id,'targetEventId',forwarded.id)),'[]') from vote_events forwarded inner join vote_events original on original.id=forwarded.previous_event_id where forwarded.place_id=${target.id} and original.place_id=${source.id} and forwarded.created_at=${input.now} and forwarded.source='GENERAL')))`,
+        createdAt: input.now,
+      }),
+  );
+  return statements;
+}
+
+function buildVoteForwardingStatements(
+  db: AppDb,
+  input: PlaceMergeInput,
+  snapshot: PlaceMergeSnapshot,
+): BatchItem<"sqlite">[] {
+  const { target, source, sourceVotes } = snapshot;
   const statements: BatchItem<"sqlite">[] = [];
   // A merge preserves the original location and provenance of every event.
   // Only a still-current ordinary reaction may be forwarded to the canonical
@@ -144,9 +191,17 @@ export function buildPlaceMergeStatements(
         ),
     );
   }
+  return statements;
+}
+
+function buildSaveForwardingStatements(
+  db: AppDb,
+  snapshot: PlaceMergeSnapshot,
+): BatchItem<"sqlite">[] {
+  const { target, source } = snapshot;
   // An explicit canonical choice wins. Preserve source markers as historical
   // evidence; copy them only when the target has no explicit choice.
-  statements.push(
+  return [
     db
       .insert(memberSaveChoices)
       .select(
@@ -217,7 +272,15 @@ export function buildPlaceMergeStatements(
         ),
       ),
     db.delete(guestSavedPlaces).where(eq(guestSavedPlaces.placeId, source.id)),
-  );
+  ];
+}
+
+function buildCategoryForwardingStatements(
+  db: AppDb,
+  snapshot: PlaceMergeSnapshot,
+): BatchItem<"sqlite">[] {
+  const { target, source, sourceCategories } = snapshot;
+  const statements: BatchItem<"sqlite">[] = [];
   for (const category of sourceCategories)
     statements.push(
       db
@@ -227,6 +290,17 @@ export function buildPlaceMergeStatements(
     );
   statements.push(
     db.delete(placeCategories).where(eq(placeCategories.placeId, source.id)),
+  );
+  return statements;
+}
+
+function buildReferenceForwardingStatements(
+  db: AppDb,
+  input: PlaceMergeInput,
+  snapshot: PlaceMergeSnapshot,
+): BatchItem<"sqlite">[] {
+  const { target, source } = snapshot;
+  return [
     db
       .update(placeSourceLinks)
       .set({ placeId: target.id })
@@ -258,38 +332,7 @@ export function buildPlaceMergeStatements(
         target: placeSlugRedirects.oldSlug,
         set: { placeId: target.id, createdAt: input.now },
       }),
-    db
-      .insert(placeRevisions)
-      .values({
-        id: crypto.randomUUID(),
-        placeId: target.id,
-        actorUserId: input.actorUserId,
-        action: "MERGE",
-        reason: input.reason.trim(),
-        beforeJson: JSON.stringify({ target, source }),
-        afterJson: JSON.stringify({
-          targetPlaceId: target.id,
-          absorbedPlaceId: source.id,
-          sourceStatus: "HIDDEN",
-        }),
-        sourceType: "PLACE_MERGE",
-        sourceId: source.id,
-        createdAt: input.now,
-      }),
-    db
-      .insert(adminAuditLogs)
-      .values({
-        id: crypto.randomUUID(),
-        actorUserId: input.actorUserId,
-        action: "MERGE_PLACES",
-        targetType: "PLACE",
-        targetId: target.id,
-        beforeState: JSON.stringify({ target, source }),
-        afterState: sql`json_object('absorbedPlaceId',${source.id},'voteForwardPolicy','GENERAL_ONLY_CAS','voteForwards',json((select coalesce(json_group_array(json_object('sourceEventId',forwarded.previous_event_id,'targetEventId',forwarded.id)),'[]') from vote_events forwarded inner join vote_events original on original.id=forwarded.previous_event_id where forwarded.place_id=${target.id} and original.place_id=${source.id} and forwarded.created_at=${input.now} and forwarded.source='GENERAL')))`,
-        createdAt: input.now,
-      }),
-  );
-  return statements;
+  ];
 }
 
 function restorableSnapshot(raw: string | null) {
