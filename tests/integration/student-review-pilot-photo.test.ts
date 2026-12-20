@@ -51,6 +51,9 @@ it("runs closed, A and A/B photo intake on the exact 56 ledger plus 0065, with p
   const migration = env.TEST_MIGRATIONS.find(({ name }) => name === "0065_student_review_pilot_photos.sql");
   expect(migration).toBeDefined();
   await applyD1Migrations(database, [migration!]);
+  // The app now reads trigger-maintained visibility flags (0070); production has
+  // those migrations, so the pinned schema must include them before app queries run.
+  await applyD1Migrations(database, env.TEST_MIGRATIONS.filter(({ name }) => name.startsWith("0070_") || name.startsWith("0071_")));
   await expect(database.prepare("SELECT revision FROM reviewer_photo_cleanup_jobs LIMIT 0").all()).rejects.toThrow();
   await expect(database.prepare("SELECT id FROM privacy_requests LIMIT 0").all()).rejects.toThrow();
 

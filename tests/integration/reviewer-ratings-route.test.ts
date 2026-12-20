@@ -277,6 +277,9 @@ describe("student reviewer photo pilot", () => {
     });
     expect(baseline).toHaveLength(56);
     await applyD1Migrations(database, baseline);
+  // The app now reads trigger-maintained visibility flags (0070); production has
+  // those migrations, so the pinned schema must include them before app queries run.
+  await applyD1Migrations(database, env.TEST_MIGRATIONS.filter(({ name }) => name.startsWith("0070_") || name.startsWith("0071_")));
 
     const author = await seedReviewerRouteData("pilot-cleanup-schema", database);
     await linkPilotSeat(author, "A", database);
