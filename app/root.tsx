@@ -39,7 +39,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
           <Link to="/me">나의 취향</Link>
         </div>}
         <details className="site-menu" key={location.pathname}>
-          <summary aria-label="메뉴"><span aria-hidden="true">☰</span></summary>
+          <summary role="button" aria-label="메뉴"><span aria-hidden="true">☰</span></summary>
           <div className="site-menu__panel">
             {!studentPilot && <><Link className="site-menu__primary-link" to="/places">맛집 리스트</Link>
             <Link className="site-menu__primary-link" to="/courses">코스 추천</Link>
