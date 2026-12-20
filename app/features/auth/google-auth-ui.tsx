@@ -47,7 +47,7 @@ export function GoogleAuthButton({ returnTo }: { returnTo?: string }) {
 
 export function AuthDivider() {
   return (
-    <div className="my-7 flex items-center gap-4 text-xs font-medium text-neutral-500">
+    <div className="my-7 flex items-center gap-4 text-xs font-medium text-neutral-600">
       <span className="h-px flex-1 bg-neutral-200" aria-hidden="true" />
       <span>또는 이메일로 계속하기</span>
       <span className="h-px flex-1 bg-neutral-200" aria-hidden="true" />

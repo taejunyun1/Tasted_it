@@ -33,7 +33,7 @@ export function AuthForm({ id, action, className, error, submitLabel, pendingLab
     onSubmit={(event) => { if (pending) event.preventDefault(); }}>
     {!pending && error && <p ref={summary} id={`${id}-error`} role="alert" tabIndex={-1} className="border border-red-500 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
     {children}
-    <button type="submit" disabled={pending} className={submitClassName ?? "rounded-full bg-neutral-950 px-5 py-3 font-semibold text-white disabled:cursor-wait disabled:opacity-60"}>{pending ? pendingLabel : submitLabel}</button>
+    <button type="submit" disabled={pending} className={submitClassName ?? "rounded-full bg-neutral-950 px-5 py-3 font-semibold text-white transition hover:bg-neutral-800 active:bg-neutral-700 disabled:cursor-wait disabled:opacity-60"}>{pending ? pendingLabel : submitLabel}</button>
     <p role="status" className="sr-only">{pending ? pendingLabel : ""}</p>
   </Form>;
 }

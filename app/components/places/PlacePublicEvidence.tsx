@@ -9,7 +9,7 @@ export function PlaceRatingBadges({ goldenPick, hiddenGem }: { goldenPick: boole
 }
 
 export function PlaceCorrectionLink({ placeId }: { placeId: string }) {
-  return <p><Link to={`/corrections/new?${new URLSearchParams({ placeId })}`}>이 장소 정보 정정 요청</Link></p>;
+  return <p><Link className="underline" to={`/corrections/new?${new URLSearchParams({ placeId })}`}>이 장소 정보 정정 요청</Link></p>;
 }
 
 export function PlacePublicReviewers({ reviewers, heading: Heading = "h2" }: {
