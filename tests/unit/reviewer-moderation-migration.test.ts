@@ -117,6 +117,9 @@ describe("reviewer moderation add-only migration", () => {
     const db = database();
     user(db, "legacy-author");
     db.exec(readFileSync("drizzle/0040_reviewer_moderation.sql", "utf8"));
+    // The runtime condition reads trigger-maintained flags (0070); the view keeps
+    // the raw computation, so this equivalence also proves trigger fidelity.
+    db.exec(readFileSync("drizzle/0070_venue_visibility_flags.sql", "utf8"));
     const query = new SQLiteSyncDialect().sqlToQuery(
       publicVenueVisibilityCondition(),
     );
@@ -175,5 +178,32 @@ describe("reviewer moderation add-only migration", () => {
         subtype,
       ).toBe(expected);
     }
+  });
+
+  it("restores pre-migration rows to the computed flags through the chunked backfill", () => {
+    const db = database();
+    user(db, "legacy-author");
+    db.exec(readFileSync("drizzle/0040_reviewer_moderation.sql", "utf8"));
+    db.exec(readFileSync("drizzle/0070_venue_visibility_flags.sql", "utf8"));
+    place(db, "backfill-match", "독립 노래방");
+    place(db, "backfill-clean", "독립 라멘집");
+    // Rows written before 0070 carry the default flag 0; corruption simulates that
+    // state in both directions so the backfill must repair rather than just set.
+    db.exec("UPDATE places SET non_restaurant_name_match=0 WHERE id='backfill-match'");
+    db.exec("UPDATE places SET non_restaurant_name_match=1 WHERE id='backfill-clean'");
+    db.prepare(
+      "INSERT INTO business_licenses(id,source_type,source_management_no,business_name,business_subtype,normalized_status,region_code,raw_payload,review_status,first_seen_at,last_seen_at,created_at,updated_at) VALUES ('backfill-license','GENERAL_RESTAURANT','backfill-license','독립 업소','유흥주점영업','OPEN','GWANGJU','{}','PENDING',?,?,?,?)",
+    ).run(now, now, now, now);
+    db.exec("UPDATE business_licenses SET non_restaurant_source_match=0 WHERE id='backfill-license'");
+    db.exec(readFileSync("drizzle/0071_venue_visibility_flags_backfill.sql", "utf8"));
+    expect(
+      db.prepare("SELECT non_restaurant_name_match m FROM places WHERE id='backfill-match'").get(),
+    ).toEqual({ m: 1 });
+    expect(
+      db.prepare("SELECT non_restaurant_name_match m FROM places WHERE id='backfill-clean'").get(),
+    ).toEqual({ m: 0 });
+    expect(
+      db.prepare("SELECT non_restaurant_source_match m FROM business_licenses WHERE id='backfill-license'").get(),
+    ).toEqual({ m: 1 });
   });
 });

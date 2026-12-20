@@ -1,71 +1,16 @@
-import { and, or, sql, type SQLWrapper } from "drizzle-orm";
+import { and, or, sql } from "drizzle-orm";
 import { businessLicenseExclusions, businessLicenses, placeSourceLinks, places } from "../../db/schema";
-import {
-  CU_CONVENIENCE_PREFIX,
-  NON_RESTAURANT_PUBLIC_NAME_TERMS,
-  NON_RESTAURANT_PUBLIC_NAME_PREFIXES,
-  NON_RESTAURANT_SOURCE_SUBTYPE_TERMS,
-} from "./food-venue-policy";
 
-export function normalizedPublicVenueText(column: SQLWrapper) {
-  let normalized = sql<string>`coalesce(${column}, '')`;
-  // Keep this expression shallow enough for D1's SQLite expression-depth limit.
-  // These cover ordinary imported spacing plus the common NBSP/ideographic variants;
-  // the ingestion policy still performs full Unicode NFKC + whitespace normalization.
-  for (const codePoint of [9, 10, 13, 32, 160, 12288]) {
-    normalized = sql<string>`replace(${normalized}, char(${sql.raw(String(codePoint))}), '')`;
-  }
-  return sql<string>`lower(${normalized})`;
-}
-
-export function hasAnyNormalizedVenueTerm(column: ReturnType<typeof normalizedPublicVenueText>, terms: readonly string[]) {
-  // A json_each subquery stays shallow when the venue vocabulary grows. Chaining
-  // one LIKE per term exceeds D1's SQLite expression-depth limit in list/detail
-  // queries, especially after whitespace normalization.
-  return sql<boolean>`exists (
-    select 1 from json_each(${JSON.stringify(terms)})
-    where instr(${column}, json_each.value) > 0
-  )`;
-}
-
-export function hasAnyNormalizedVenuePrefix(column: ReturnType<typeof normalizedPublicVenueText>, prefixes: readonly string[]) {
-  return sql<boolean>`exists (
-    select 1 from json_each(${JSON.stringify(prefixes)})
-    where ${column} like json_each.value || '%'
-  )`;
-}
-
-export function hasCuConveniencePrefix(column: ReturnType<typeof normalizedPublicVenueText>) {
-  // CU branch names are normally `CU + Korean branch name` or `CU + number`.
-  // Do not turn a broad `cu%` match into a false positive for Curry-like names.
-  return sql<boolean>`(
-    ${column} = ${CU_CONVENIENCE_PREFIX}
-    or (
-      substr(${column}, 1, 2) = ${CU_CONVENIENCE_PREFIX}
-      and (
-        (substr(${column}, 3, 1) >= '가' and substr(${column}, 3, 1) <= '힣')
-        or (substr(${column}, 3, 1) >= '0' and substr(${column}, 3, 1) <= '9')
-      )
-    )
-  )`;
-}
-
+// The non-restaurant match flags are precomputed at write time by the
+// venue_visibility_*_flag triggers (0070). Evaluating the whitespace-stripping
+// replace pipeline plus the json_each vocabulary scans here instead cost most of
+// every browse/recommendation query: production measurement 2026-12-20 showed the
+// place-name scan alone at 76.9ms / 93k rows read across 2,739 published places.
+// The columns stay out of the drizzle schema on purpose: they are a database-side
+// derived cache, and keeping them out of drizzle inserts/selects is what allows
+// rehearsal tests pinned to historical schemas to keep inserting fixture rows.
 export function publicVenueVisibilityCondition() {
-  const normalizedPlaceName = normalizedPublicVenueText(places.name);
-  const normalizedSourceName = normalizedPublicVenueText(businessLicenses.businessName);
-  const normalizedSourceSubtype = normalizedPublicVenueText(businessLicenses.businessSubtype);
-  const placeMatchesNonRestaurantRule = or(
-    hasAnyNormalizedVenueTerm(normalizedPlaceName, NON_RESTAURANT_PUBLIC_NAME_TERMS),
-    hasAnyNormalizedVenuePrefix(normalizedPlaceName, NON_RESTAURANT_PUBLIC_NAME_PREFIXES),
-    hasCuConveniencePrefix(normalizedPlaceName),
-  )!;
-  const nameDoesNotMatch = sql<boolean>`not (${placeMatchesNonRestaurantRule})`;
-  const sourceMatch = or(
-    hasAnyNormalizedVenueTerm(normalizedSourceName, NON_RESTAURANT_PUBLIC_NAME_TERMS),
-    hasAnyNormalizedVenuePrefix(normalizedSourceName, NON_RESTAURANT_PUBLIC_NAME_PREFIXES),
-    hasCuConveniencePrefix(normalizedSourceName),
-    hasAnyNormalizedVenueTerm(normalizedSourceSubtype, NON_RESTAURANT_SOURCE_SUBTYPE_TERMS),
-  )!;
+  const nameDoesNotMatch = sql<boolean>`places.non_restaurant_name_match = 0`;
   const hasAdminOverride = sql<boolean>`exists (
     select 1 from ${placeSourceLinks}
     inner join ${businessLicenseExclusions}
@@ -81,7 +26,7 @@ export function publicVenueVisibilityCondition() {
       on ${businessLicenseExclusions.businessLicenseId} = ${businessLicenses.id}
     where ${placeSourceLinks.placeId} = ${places.id}
       and (${businessLicenseExclusions.status} is null or ${businessLicenseExclusions.status} <> 'OVERRIDDEN')
-      and (${sourceMatch})
+      and business_licenses.non_restaurant_source_match = 1
   )`;
   return and(or(nameDoesNotMatch, hasAdminOverride), hasNoUnapprovedSourceMatch)!;
 }

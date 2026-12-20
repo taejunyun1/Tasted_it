@@ -53,6 +53,9 @@ it("runs two student photo reviews through approval and withdrawal on the photo-
   });
   expect(baseline).toHaveLength(56);
   await applyD1Migrations(database, baseline);
+  // The app now reads trigger-maintained visibility flags (0070); production has
+  // those migrations, so the pinned schema must include them before app queries run.
+  await applyD1Migrations(database, env.TEST_MIGRATIONS.filter(({ name }) => name.startsWith("0070_") || name.startsWith("0071_")));
   // Exercise the photo schema in isolation without marking 0055 as applied.
   const migration = env.TEST_MIGRATIONS.find(({ name }) => name === "0055_admin_privacy_operations.sql");
   expect(migration).toBeDefined();
