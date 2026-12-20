@@ -425,8 +425,8 @@
   background:#f6f9f3;
 }
 
-.home-curation-card[aria-pressed="true"]{
-  box-shadow:inset 3px 0 0 var(--color-accent);
+.home-curation-card[aria-pressed="true"] .home-curation-card__rank{
+  background:var(--color-accent);
 }
 
 .home-curation-card__rank{
