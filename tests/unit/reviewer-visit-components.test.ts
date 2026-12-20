@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { formatReviewerPublishedDate, ReviewerVisitFlow } from "../../app/components/reviewer-visit-flow";
+import { ReviewerVisitFlow } from "../../app/components/reviewer-visit-flow";
+import { formatReviewerPublishedDate } from "../../app/components/reviewer-visit-history";
 
 vi.mock("react-router", () => ({
   useFetcher: () => ({ data: null, state: "idle", submit: () => {}, Form: "form" }),

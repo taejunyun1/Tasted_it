@@ -48,6 +48,12 @@ export const REVIEWER_BADGE_CATALOG = {
 export type ReviewerCategoryName = keyof typeof REVIEWER_BADGE_CATALOG;
 export type ReviewerEvaluation = "RECOMMEND" | "HOLD" | "NOT_RECOMMEND";
 
+export const REVIEWER_EVALUATION_LABELS: Record<ReviewerEvaluation, string> = {
+  RECOMMEND: "추천",
+  HOLD: "보류",
+  NOT_RECOMMEND: "비추천",
+};
+
 const allowedFields = new Set([
   "intent",
   "placeId",
