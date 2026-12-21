@@ -8,6 +8,7 @@ import { PlaceDetailSheet } from "../components/places/PlaceDetailSheet";
 import { PlaceRecommendationControls } from "../components/places/PlaceRecommendationControls";
 import { PlaceSearchError, PlaceSearchForm } from "../components/places/PlaceSearchError";
 import { createCatalogReadDb, createDb } from "../db/client.server";
+import { logLoaderTiming, timedBranch } from "../features/operations/loader-timing.server";
 import { getOptionalUser } from "../features/auth/session.server";
 import { getGuestOnboardingFromRequest } from "../features/onboarding/guest-session.server";
 import { getPlaceRecommendationPage } from "../features/places/place-recommendation.server";
@@ -43,10 +44,12 @@ export async function loader({ request }: Route.LoaderArgs) {
     ? await getGuestOnboardingFromRequest(db, request, now)
     : null;
   const selectedBadges = url.searchParams.getAll("badge");
+  const timings: Record<string, number> = {};
+  const loaderStarted = Date.now();
   const [pagination, groups, recommendations] = await Promise.all([
-    getPublicPlacePage(catalogDb, filters, page),
-    listPublicCategoryGroups(catalogDb, { excludeTempCatalog: true }),
-    getPlaceRecommendationPage(db, {
+    timedBranch(timings, "placePage", getPublicPlacePage(catalogDb, filters, page)),
+    timedBranch(timings, "categoryGroups", listPublicCategoryGroups(catalogDb, { excludeTempCatalog: true })),
+    timedBranch(timings, "recommendations", getPlaceRecommendationPage(db, {
       userId: user?.id,
       tasteBadgeIds: guest ? [...guest.foodBadgeIds, ...guest.styleBadgeIds] : [],
       categorySlug,
@@ -54,8 +57,9 @@ export async function loader({ request }: Route.LoaderArgs) {
       center,
       selectedBadges,
       now,
-    }),
+    })),
   ]);
+  logLoaderTiming("/places", timings, Date.now() - loaderStarted, { anonymous: !user });
   const category = groups.flatMap((group) => group.children).find((child) => child.slug === categorySlug);
   return { places: pagination.places, pagination, recommendations, state, category: category ?? null, search: url.search, tempOnly, publicOrigin: resolvePublicOrigin(request.url, (env as Env & { APP_BASE_URL?: string }).APP_BASE_URL) };
 }
