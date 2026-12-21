@@ -471,12 +471,15 @@ export async function getLatestRatingSnapshot(db: AppDb, placeId: string, now = 
   return snapshot;
 }
 
-export async function attachLatestNonStaleRatingSnapshots<
-  T extends { id: string; positive?: number; negative?: number; userPositive?: number; userNegative?: number; reviewerPositive?: number; reviewerNegative?: number },
->(db: AppDb, places: T[], now = new Date().toISOString()) {
-  if (places.length === 0) return places;
-  const placeIds = places.map((place) => place.id);
-  const inSelectedPlaces = () => sql`${ratingSnapshots.placeId} in (select value from json_each(${JSON.stringify(placeIds)}))`;
+export async function loadRatingSnapshotData(db: AppDb, placeIds: string[], now = new Date().toISOString()) {
+  const uniquePlaceIds = [...new Set(placeIds)];
+  if (uniquePlaceIds.length === 0) {
+    return {
+      latestSnapshot: new Map<string, typeof ratingSnapshots.$inferSelect>(),
+      previousComputedAt: new Map<string, string | null>(),
+    };
+  }
+  const inSelectedPlaces = () => sql`${ratingSnapshots.placeId} in (select value from json_each(${JSON.stringify(uniquePlaceIds)}))`;
   const [snapshots, previousCalculations] = await Promise.all([
     db
       .select()
@@ -498,11 +501,19 @@ export async function attachLatestNonStaleRatingSnapshots<
     if (!latestSnapshot.has(snapshot.placeId))
       latestSnapshot.set(snapshot.placeId, snapshot);
   }
+  return {
+    latestSnapshot,
+    previousComputedAt: new Map(previousCalculations.map((row) => [row.placeId, row.computedAt])),
+  };
+}
+
+export function applyRatingSnapshotData<
+  T extends { id: string; positive?: number; negative?: number; userPositive?: number; userNegative?: number; reviewerPositive?: number; reviewerNegative?: number },
+>(places: T[], data: Awaited<ReturnType<typeof loadRatingSnapshotData>>) {
   // Historical snapshots supply only a real calculation time. Their scores and
   // sample counts must never replace current, publication-eligible inputs.
-  const previousComputedAt = new Map(previousCalculations.map((row) => [row.placeId, row.computedAt]));
   return places.map((place) => {
-    const snapshot = latestSnapshot.get(place.id);
+    const snapshot = data.latestSnapshot.get(place.id);
     return {
       ...place,
       ratingScore: snapshot?.overallScore ?? null,
@@ -514,7 +525,14 @@ export async function attachLatestNonStaleRatingSnapshots<
       reviewerRatingScore: snapshot?.reviewerScore ?? null,
       reviewerRatingSampleCount: snapshot?.reviewerSampleCount ?? (place.reviewerPositive ?? 0) + (place.reviewerNegative ?? 0),
       ratingIsStale: !snapshot,
-      ratingComputedAt: snapshot?.computedAt ?? previousComputedAt.get(place.id) ?? null,
+      ratingComputedAt: snapshot?.computedAt ?? data.previousComputedAt.get(place.id) ?? null,
     };
   });
+}
+
+export async function attachLatestNonStaleRatingSnapshots<
+  T extends { id: string; positive?: number; negative?: number; userPositive?: number; userNegative?: number; reviewerPositive?: number; reviewerNegative?: number },
+>(db: AppDb, places: T[], now = new Date().toISOString()) {
+  if (places.length === 0) return places;
+  return applyRatingSnapshotData(places, await loadRatingSnapshotData(db, places.map((place) => place.id), now));
 }

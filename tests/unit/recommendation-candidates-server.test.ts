@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
     positive: 0,
     negative: 0,
   }]),
-  loadGoldenPickContextForPlaces: vi.fn(async () => {
+  loadFullGoldenPickContext: vi.fn(async () => {
     throw new Error("GOLDEN_HISTORY_UNAVAILABLE");
   }),
 }));
@@ -23,7 +23,7 @@ vi.mock("../../app/features/places/place.server", () => ({
   listRecommendationCandidates: mocks.listRecommendationCandidates,
 }));
 vi.mock("../../app/features/ratings/golden-pick.server", () => ({
-  loadGoldenPickContextForPlaces: mocks.loadGoldenPickContextForPlaces,
+  loadFullGoldenPickContext: mocks.loadFullGoldenPickContext,
 }));
 
 function fakeDb() {
@@ -40,7 +40,7 @@ function fakeDb() {
 
 afterEach(() => {
   mocks.listRecommendationCandidates.mockClear();
-  mocks.loadGoldenPickContextForPlaces.mockClear();
+  mocks.loadFullGoldenPickContext.mockClear();
 });
 
 describe("loadRecommendationCandidateContext Golden 조회 정책", () => {
@@ -70,7 +70,7 @@ describe("loadRecommendationCandidateContext Golden 조회 정책", () => {
       goldenContext: "omit",
     });
 
-    expect(mocks.loadGoldenPickContextForPlaces).not.toHaveBeenCalled();
+    expect(mocks.loadFullGoldenPickContext).not.toHaveBeenCalled();
     expect(context.goldenContextStatus).toBe("NOT_REQUESTED");
     expect(context.goldenPicks).toEqual([]);
     expect(context.goldenSummaries).toEqual([]);
@@ -84,7 +84,7 @@ describe("loadRecommendationCandidateContext Golden 조회 정책", () => {
       goldenContext: "empty-on-error",
     });
 
-    expect(mocks.loadGoldenPickContextForPlaces).toHaveBeenCalledOnce();
+    expect(mocks.loadFullGoldenPickContext).toHaveBeenCalledOnce();
     expect(context.goldenContextStatus).toBe("UNAVAILABLE");
     expect(context.goldenPicks).toEqual([]);
     expect(context.goldenSummaries).toEqual([]);
