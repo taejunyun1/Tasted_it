@@ -19,7 +19,7 @@ import { evaluateAppEligibility } from "./recommendation-eligibility";
 export type RecommendationCandidateContext = {
   candidates: DiscoveryPlace[];
   dislikedPlaceIds: string[];
-  goldenPicks: Awaited<ReturnType<typeof loadGoldenPickContextForPlaces>>["activePicks"];
+  goldenPicks: Awaited<ReturnType<typeof loadFullGoldenPickContext>>["activePicks"];
   goldenSummaries: GoldenPlaceSummary[];
   tasteSignals: RankingTasteSignal[];
   goldenContextStatus: "NOT_REQUESTED" | "AVAILABLE" | "UNAVAILABLE";
