@@ -49,7 +49,7 @@ describe("visual image object-position data module", () => {
   it("is a generated artifact with regeneration instructions", () => {
     const generated = readFileSync("app/features/poi-media/visual-image-focal-points.ts", "utf8");
     expect(generated).toContain("GENERATED FILE");
-    expect(generated).toContain("scripts/visual-focal-points/generate.mjs");
+    expect(generated).toMatch(/scripts\/visual-focal-points\/generate(-wai)?\.mjs/);
   });
 });
 
