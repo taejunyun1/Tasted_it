@@ -44,7 +44,7 @@ export function MapPlaceDetail({ place, onBack, onOpenDetail }: { place: PlaceSu
     <div className="map-place-sheet__handle" aria-hidden="true" />
     <button ref={closeRef} type="button" className="map-place-sheet__close" aria-label="빠른 정보 닫기" onClick={onBack}>×</button>
     <div className="map-place-sheet__image">
-      {place.heroImageUrl ? <img src={place.heroImageUrl} alt="" /> : <span>{place.primaryCategory.emoji}</span>}
+      {place.heroImageUrl ? <img src={place.heroImageUrl} alt="" style={place.imageObjectPosition ? { objectPosition: place.imageObjectPosition } : undefined} /> : <span>{place.primaryCategory.emoji}</span>}
     </div>
     <div className="map-place-sheet__identity">
       <div className="map-place-sheet__meta"><p>{place.primaryCategory.emoji} {place.primaryCategory.name} · {place.neighborhood || "지역 확인 중"}</p><span className="place-verified-badge">{place.tempCatalog ? "TEMP · 영업 미확인" : "공개 장소"}</span></div>
