@@ -16,7 +16,7 @@ import {
   placeSlugRedirects,
   places,
 } from "../../db/schema";
-import { applyRatingSnapshotData, attachLatestNonStaleRatingSnapshots, loadRatingSnapshotData } from "../ratings/recompute.server";
+import { applyRatingSnapshotData, attachLatestNonStaleRatingSnapshots, buildRatingSnapshotQueries, ratingSnapshotDataFromRows } from "../ratings/recompute.server";
 import { eligibleVoteCondition } from "../ratings/reviewer-publication.server";
 import type {
   AdminPlaceSummary,
@@ -200,10 +200,10 @@ type VoteCounts = {
   reviewerNegative: number;
 };
 
-async function loadEligibleVoteCounts(db: AppDb, placeIds: string[]) {
+function buildEligibleVoteCountsQuery(db: AppDb, placeIds: string[]) {
   const ids = [...new Set(placeIds)];
-  if (!ids.length) return new Map<string, VoteCounts>();
-  const rows = await db
+  if (!ids.length) return null;
+  return db
     .select({
       placeId: currentVotes.placeId,
       positive: sql<number>`coalesce(sum(case when ${currentVotes.value} = 1 then 1 else 0 end), 0)`,
@@ -217,6 +217,19 @@ async function loadEligibleVoteCounts(db: AppDb, placeIds: string[]) {
     .leftJoin(voteEvents, eq(voteEvents.id, currentVotes.eventId))
     .where(and(sql`${currentVotes.placeId} in (select value from json_each(${JSON.stringify(ids)}))`, eligibleVoteCondition()))
     .groupBy(currentVotes.placeId);
+}
+
+type EligibleVoteCountRow = {
+  placeId: string;
+  positive: number;
+  negative: number;
+  userPositive: number;
+  userNegative: number;
+  reviewerPositive: number;
+  reviewerNegative: number;
+};
+
+function voteCountsFromRows(rows: EligibleVoteCountRow[]) {
   return new Map(rows.map((row) => [row.placeId, {
     positive: Number(row.positive),
     negative: Number(row.negative),
@@ -225,6 +238,12 @@ async function loadEligibleVoteCounts(db: AppDb, placeIds: string[]) {
     reviewerPositive: Number(row.reviewerPositive),
     reviewerNegative: Number(row.reviewerNegative),
   }]));
+}
+
+async function loadEligibleVoteCounts(db: AppDb, placeIds: string[]) {
+  const query = buildEligibleVoteCountsQuery(db, placeIds);
+  if (!query) return new Map<string, VoteCounts>();
+  return voteCountsFromRows(await query);
 }
 
 async function selectPublicPlaces(
@@ -301,10 +320,23 @@ async function selectPublicPlaces(
     reviewerPositive: 0,
     reviewerNegative: 0,
   }));
-  const [voteCounts, tempRows, snapshotData] = await Promise.all([
-    loadEligibleVoteCounts(db, rows.map((row) => row.id)),
+  // 작은 의존 쿼리들은 D1 batch로 한 왕복에 묶는다 — 프로브 실측에서 병렬 발사는
+  // 62-163ms로 분산됐지만 batch는 57-63ms로 왕복 1회 비용만 낸다.
+  const ids = rows.map((row) => row.id);
+  const votesQuery = buildEligibleVoteCountsQuery(db, ids);
+  const snapshotQueries = options.withRatingSnapshots ? buildRatingSnapshotQueries(db, ids) : null;
+  const aggregatesPromise = votesQuery && snapshotQueries
+    ? db.batch([votesQuery, snapshotQueries.snapshots, snapshotQueries.previousCalculations])
+        .then(([voteRows, snapshotRows, previousRows]) => ({
+          voteCounts: voteCountsFromRows(voteRows),
+          snapshotData: ratingSnapshotDataFromRows(snapshotRows, previousRows),
+        }))
+    : (votesQuery
+        ? votesQuery.then((voteRows) => ({ voteCounts: voteCountsFromRows(voteRows), snapshotData: null }))
+        : Promise.resolve({ voteCounts: new Map<string, VoteCounts>(), snapshotData: null }));
+  const [{ voteCounts, snapshotData }, tempRows] = await Promise.all([
+    aggregatesPromise,
     filters.tempOnly || options.includeTempCatalog ? attachTempCatalog(db, details) : Promise.resolve(details),
-    options.withRatingSnapshots ? loadRatingSnapshotData(db, rows.map((row) => row.id)) : Promise.resolve(null),
   ]);
 
   const withVotes = tempRows.map((row) => {
