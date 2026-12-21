@@ -668,9 +668,7 @@ type VisualSourceDiscoveryInput = {
   naverBlogSearch?: NaverBlogSearch;
 };
 
-export async function runVisualSourceDiscovery(db: AppDb, input: VisualSourceDiscoveryInput) {
-  const provider = input.provider ?? "NAVER";
-  const placeIds = [...new Set(input.placeIds)];
+async function loadDiscoveryRows(db: AppDb, placeIds: string[]) {
   const rows = placeIds.length ? await db.select({
     placeId: places.id,
     placeName: places.name,
@@ -693,7 +691,16 @@ export async function runVisualSourceDiscovery(db: AppDb, input: VisualSourceDis
     .innerJoin(businessLicenses, eq(businessLicenses.id, placeSourceLinks.businessLicenseId))
     .leftJoin(naverLocalCategoryVerifications, eq(naverLocalCategoryVerifications.businessLicenseId, businessLicenses.id))
     .where(inArray(places.id, placeIds)) : [];
-  const byPlace = firstRowsByPlace(rows as DiscoveryRow[]);
+  return rows;
+}
+
+async function assertKakaoVisualQuota(
+  db: AppDb,
+  input: VisualSourceDiscoveryInput,
+  provider: "NAVER" | "KAKAO",
+  byPlace: ReturnType<typeof firstRowsByPlace>,
+  placeIds: string[],
+): Promise<void> {
   if (provider === "KAKAO") {
     const callableRows = placeIds
       .map((placeId) => byPlace.get(placeId))
@@ -713,6 +720,45 @@ export async function runVisualSourceDiscovery(db: AppDb, input: VisualSourceDis
       if (alreadyUsed + requiredCalls > KAKAO_VISUAL_SOURCE_MONTHLY_LIMIT) throw new Error("KAKAO_VISUAL_SOURCE_MONTHLY_LIMIT");
     }
   }
+}
+
+function summarizeDiscoveryResults(
+  results: VisualSourceDiscoveryItem[],
+  runId: string,
+  provider: "NAVER" | "KAKAO",
+  input: VisualSourceDiscoveryInput,
+  placeIds: string[],
+) {
+  const scannedProviderRows = results.filter((item) => item.status !== "INELIGIBLE").length;
+  const kakaoBlogCalls = provider === "KAKAO" && isKakaoContentScan(input.kakaoStrategy) ? scannedProviderRows : 0;
+  const kakaoCalls = provider === "KAKAO" && !isKakaoContentScan(input.kakaoStrategy) ? scannedProviderRows * (input.kakaoStrategy === "category" ? 2 : 1) : 0;
+  const summary = {
+    runId,
+    provider,
+    kakaoCalls,
+    kakaoBlogCalls,
+    requested: placeIds.length,
+    scanned: results.length,
+    matched: results.filter((item) => item.status === "MATCHED").length,
+    noPlaceLink: results.filter((item) => item.status === "NO_PLACE_LINK").length,
+    ineligible: results.filter((item) => item.status === "INELIGIBLE").length,
+    ambiguous: results.filter((item) => item.status === "AMBIGUOUS").length,
+    likely: results.filter((item) => item.status === "LIKELY").length,
+    noMatch: results.filter((item) => item.status === "NO_MATCH").length,
+    outOfScope: results.filter((item) => item.status === "OUT_OF_SCOPE").length,
+    providerErrors: results.filter((item) => item.status === "PROVIDER_ERROR").length,
+  };
+  return summary;
+}
+
+
+export async function runVisualSourceDiscovery(db: AppDb, input: VisualSourceDiscoveryInput) {
+  const provider = input.provider ?? "NAVER";
+  const placeIds = [...new Set(input.placeIds)];
+  const rows = await loadDiscoveryRows(db, placeIds);
+
+  const byPlace = firstRowsByPlace(rows as DiscoveryRow[]);
+  await assertKakaoVisualQuota(db, input, provider, byPlace, placeIds);
   const runId = crypto.randomUUID();
   const results: VisualSourceDiscoveryItem[] = [];
 
@@ -772,25 +818,7 @@ export async function runVisualSourceDiscovery(db: AppDb, input: VisualSourceDis
     }
   }
 
-  const scannedProviderRows = results.filter((item) => item.status !== "INELIGIBLE").length;
-  const kakaoBlogCalls = provider === "KAKAO" && isKakaoContentScan(input.kakaoStrategy) ? scannedProviderRows : 0;
-  const kakaoCalls = provider === "KAKAO" && !isKakaoContentScan(input.kakaoStrategy) ? scannedProviderRows * (input.kakaoStrategy === "category" ? 2 : 1) : 0;
-  const summary = {
-    runId,
-    provider,
-    kakaoCalls,
-    kakaoBlogCalls,
-    requested: placeIds.length,
-    scanned: results.length,
-    matched: results.filter((item) => item.status === "MATCHED").length,
-    noPlaceLink: results.filter((item) => item.status === "NO_PLACE_LINK").length,
-    ineligible: results.filter((item) => item.status === "INELIGIBLE").length,
-    ambiguous: results.filter((item) => item.status === "AMBIGUOUS").length,
-    likely: results.filter((item) => item.status === "LIKELY").length,
-    noMatch: results.filter((item) => item.status === "NO_MATCH").length,
-    outOfScope: results.filter((item) => item.status === "OUT_OF_SCOPE").length,
-    providerErrors: results.filter((item) => item.status === "PROVIDER_ERROR").length,
-  };
+  const summary = summarizeDiscoveryResults(results, runId, provider, input, placeIds);
   await db.insert(adminAuditLogs).values({
     id: crypto.randomUUID(),
     actorUserId: null,
