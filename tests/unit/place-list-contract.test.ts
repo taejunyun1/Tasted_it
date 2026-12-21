@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("cloudflare:workers", () => ({ env: mocks.env }));
-vi.mock("../../app/db/client.server", () => ({ createDb: () => ({}) }));
+vi.mock("../../app/db/client.server", () => ({ createDb: () => ({}), createCatalogReadDb: () => ({}) }));
 vi.mock("../../app/features/auth/session.server", () => ({ getOptionalUser: mocks.getOptionalUser }));
 vi.mock("../../app/features/onboarding/guest-session.server", () => ({
   getGuestOnboardingFromRequest: mocks.getGuestOnboardingFromRequest,
