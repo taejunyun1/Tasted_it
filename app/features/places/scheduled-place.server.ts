@@ -48,6 +48,107 @@ export async function runScheduledPlaceMaintenance(env: Env, options: SchedulerO
   return { staleRevalidation, liveness };
 }
 
+type LivenessRunStats = {
+  checked: number;
+  errors: number;
+  authErrors: number;
+  providerErrors: number;
+  externalCalls: number;
+  hidden: number;
+  stopped: boolean;
+  errorKinds: Set<string>;
+};
+
+async function scanLivenessTargets(
+  db: ReturnType<typeof createDb>,
+  targets: LivenessTarget[],
+  input: { apiKey: string; mode: ReturnType<typeof livenessMode>; now: string },
+  dependencies: SchedulerDependencies,
+  stats: LivenessRunStats,
+): Promise<Array<{ target: LivenessTarget; decision: LivenessDecision }>> {
+  const { apiKey, mode, now } = input;
+  const decisions: Array<{ target: LivenessTarget; decision: LivenessDecision }> = [];
+  for (const target of targets) {
+    if (stats.externalCalls >= EXTERNAL_CALL_LIMIT) {
+      stats.stopped = true;
+      stats.errorKinds.add("KAKAO_CALL_LIMIT_REACHED");
+      break;
+    }
+    stats.checked += 1;
+    let searchError = false;
+    let candidates: Awaited<ReturnType<typeof searchKakaoPlaces>>["documents"] = [];
+    try {
+      const result = await searchWithRetry(target, apiKey, dependencies, () => { stats.externalCalls += 1; });
+      candidates = result.documents;
+    } catch (error) {
+      searchError = true;
+      stats.errors += 1;
+      stats.providerErrors += 1;
+      const kind = errorKind(error);
+      stats.errorKinds.add(kind);
+      if (kind === "KAKAO_AUTH_FAILED") stats.authErrors += 1;
+    }
+
+    try {
+      const evidence = await dependencies.loadPlaceLivenessEvidence(db, { placeId: target.placeId, now });
+      decisions.push({
+        target,
+        decision: decidePlaceLiveness({
+          now,
+          mode,
+          currentStatus: target.status,
+          currentRecommendationExcluded: target.recommendationExcluded,
+          consecutiveNotFound: target.consecutiveNotFound,
+          firstNotFoundAt: target.firstNotFoundAt,
+          lastCheckedAt: target.lastCheckedAt,
+          protectedUntil: target.protectedUntil,
+          place: target.place,
+          candidates,
+          searchError,
+          recentReviewerActivityAt: evidence.recentReviewerActivityAt,
+          recentMemberActivityAt: evidence.recentMemberActivityAt,
+          recentOpenSourceAt: evidence.recentOpenSourceAt,
+        }),
+      });
+    } catch {
+      stats.errors += 1;
+      stats.errorKinds.add("PLACE_LIVENESS_EVIDENCE_FAILED");
+    }
+
+    if (stats.authErrors >= 3 || stats.errors * 2 >= stats.checked) {
+      stats.stopped = true;
+      break;
+    }
+
+  }
+  return decisions;
+}
+
+async function applyLivenessDecisions(
+  db: ReturnType<typeof createDb>,
+  decisions: Array<{ target: LivenessTarget; decision: LivenessDecision }>,
+  input: { leaseToken: string; now: string },
+  dependencies: SchedulerDependencies,
+  stats: LivenessRunStats,
+): Promise<void> {
+  const { leaseToken, now } = input;
+  const providerErrorHeavy = stats.checked > 0 && stats.providerErrors * 2 >= stats.checked;
+  for (const item of decisions) {
+    const decision = providerErrorHeavy && item.decision.shouldHide
+      ? { ...item.decision, status: "SUSPECTED" as const, shouldHide: false }
+      : item.decision;
+    try {
+      const result = await dependencies.applyPlaceLivenessDecision(db, { target: item.target, decision, leaseToken, now });
+      if (result === "APPLIED" && decision.shouldHide) stats.hidden += 1;
+    } catch {
+      stats.errors += 1;
+      stats.errorKinds.add("PLACE_LIVENESS_APPLY_FAILED");
+      stats.stopped = true;
+      break;
+    }
+  }
+}
+
 async function runLivenessMaintenance(
   env: Env,
   db: ReturnType<typeof createDb>,
@@ -78,90 +179,18 @@ async function runLivenessMaintenance(
     return { status: "STOPPED" as const, claimed: 0, checked: 0, errors: 1, hidden: 0 };
   }
 
-  let checked = 0;
-  let errors = 0;
-  let authErrors = 0;
-  let providerErrors = 0;
-  let externalCalls = 0;
-  let stopped = false;
-  const errorKinds = new Set<string>();
-  const decisions: Array<{ target: LivenessTarget; decision: LivenessDecision }> = [];
+  const stats: LivenessRunStats = {
+    checked: 0, errors: 0, authErrors: 0, providerErrors: 0, externalCalls: 0,
+    hidden: 0, stopped: false, errorKinds: new Set<string>(),
+  };
+  const decisions = await scanLivenessTargets(db, targets, { apiKey, mode, now }, dependencies, stats);
+  await applyLivenessDecisions(db, decisions, { leaseToken, now }, dependencies, stats);
 
-  for (const target of targets) {
-    if (externalCalls >= EXTERNAL_CALL_LIMIT) {
-      stopped = true;
-      errorKinds.add("KAKAO_CALL_LIMIT_REACHED");
-      break;
-    }
-    checked += 1;
-    let searchError = false;
-    let candidates: Awaited<ReturnType<typeof searchKakaoPlaces>>["documents"] = [];
-    try {
-      const result = await searchWithRetry(target, apiKey, dependencies, () => { externalCalls += 1; });
-      candidates = result.documents;
-    } catch (error) {
-      searchError = true;
-      errors += 1;
-      providerErrors += 1;
-      const kind = errorKind(error);
-      errorKinds.add(kind);
-      if (kind === "KAKAO_AUTH_FAILED") authErrors += 1;
-    }
-
-    try {
-      const evidence = await dependencies.loadPlaceLivenessEvidence(db, { placeId: target.placeId, now });
-      decisions.push({
-        target,
-        decision: decidePlaceLiveness({
-          now,
-          mode,
-          currentStatus: target.status,
-          currentRecommendationExcluded: target.recommendationExcluded,
-          consecutiveNotFound: target.consecutiveNotFound,
-          firstNotFoundAt: target.firstNotFoundAt,
-          lastCheckedAt: target.lastCheckedAt,
-          protectedUntil: target.protectedUntil,
-          place: target.place,
-          candidates,
-          searchError,
-          recentReviewerActivityAt: evidence.recentReviewerActivityAt,
-          recentMemberActivityAt: evidence.recentMemberActivityAt,
-          recentOpenSourceAt: evidence.recentOpenSourceAt,
-        }),
-      });
-    } catch {
-      errors += 1;
-      errorKinds.add("PLACE_LIVENESS_EVIDENCE_FAILED");
-    }
-
-    if (authErrors >= 3 || errors * 2 >= checked) {
-      stopped = true;
-      break;
-    }
+  const status = stats.stopped ? "STOPPED" as const : "COMPLETED" as const;
+  if (stats.errors > 0 || stats.stopped) {
+    dependencies.log(`PLACE_LIVENESS_SCHEDULED_${status}`, { claimed: targets.length, checked: stats.checked, errors: stats.errors, hidden: stats.hidden, errorKinds: [...stats.errorKinds].sort() });
   }
-
-  const providerErrorHeavy = checked > 0 && providerErrors * 2 >= checked;
-  let hidden = 0;
-  for (const item of decisions) {
-    const decision = providerErrorHeavy && item.decision.shouldHide
-      ? { ...item.decision, status: "SUSPECTED" as const, shouldHide: false }
-      : item.decision;
-    try {
-      const result = await dependencies.applyPlaceLivenessDecision(db, { target: item.target, decision, leaseToken, now });
-      if (result === "APPLIED" && decision.shouldHide) hidden += 1;
-    } catch {
-      errors += 1;
-      errorKinds.add("PLACE_LIVENESS_APPLY_FAILED");
-      stopped = true;
-      break;
-    }
-  }
-
-  const status = stopped ? "STOPPED" as const : "COMPLETED" as const;
-  if (errors > 0 || stopped) {
-    dependencies.log(`PLACE_LIVENESS_SCHEDULED_${status}`, { claimed: targets.length, checked, errors, hidden, errorKinds: [...errorKinds].sort() });
-  }
-  return { status, claimed: targets.length, checked, errors, hidden };
+  return { status, claimed: targets.length, checked: stats.checked, errors: stats.errors, hidden: stats.hidden };
 }
 
 async function searchWithRetry(
