@@ -133,6 +133,9 @@ export async function claimDuePlaceLivenessTargets(
       oldestCheckFirst,
       places.id,
     )
+    // Over-fetch because per-candidate claims can lose races against concurrent
+    // workers; the claim write below re-checks freshness and lease because this
+    // selection is already a stale snapshot by then.
     .limit(limit * 3);
 
   const claimed: LivenessTarget[] = [];
