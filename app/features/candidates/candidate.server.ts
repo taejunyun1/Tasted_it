@@ -57,13 +57,6 @@ export async function listPendingCandidates(db: AppDb, filters: CandidateFilters
   return db.select().from(businessLicenses).where(and(...conditions)).orderBy(...order).limit(300);
 }
 
-export async function listCandidateSubtypes(db: AppDb) {
-  const rows = await db.selectDistinct({ value: businessLicenses.businessSubtype }).from(businessLicenses)
-    .where(and(eq(businessLicenses.normalizedStatus, "OPEN"), eq(businessLicenses.reviewStatus, "PENDING")))
-    .orderBy(asc(businessLicenses.businessSubtype));
-  return rows.flatMap((row) => row.value ? [row.value] : []);
-}
-
 export async function listExcludedCandidates(
   db: AppDb,
   filters: CandidateFilters = {},
@@ -490,12 +483,4 @@ export async function approveCandidate(db: AppDb, input: {
     db.insert(adminAuditLogs).values({ id: crypto.randomUUID(), actorUserId: input.actorUserId, action: "APPROVE_CANDIDATE", targetType: "BUSINESS_LICENSE", targetId: candidate.id, beforeState: "PENDING", afterState: "APPROVED", createdAt: input.now }),
   ]);
   return { placeId };
-}
-
-export async function rejectCandidate(db: AppDb, input: { candidateId: string; actorUserId: string; reason: string; now: string }) {
-  if (!input.reason.trim()) throw new Error("REVIEW_REASON_REQUIRED");
-  await db.batch([
-    db.update(businessLicenses).set({ reviewStatus: "REJECTED", reviewReason: input.reason.trim(), reviewedBy: input.actorUserId, reviewedAt: input.now, updatedAt: input.now }).where(and(eq(businessLicenses.id, input.candidateId), eq(businessLicenses.reviewStatus, "PENDING"))),
-    db.insert(adminAuditLogs).values({ id: crypto.randomUUID(), actorUserId: input.actorUserId, action: "REJECT_CANDIDATE", targetType: "BUSINESS_LICENSE", targetId: input.candidateId, beforeState: "PENDING", afterState: "REJECTED", createdAt: input.now }),
-  ]);
 }
