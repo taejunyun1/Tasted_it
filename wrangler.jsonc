@@ -9,6 +9,9 @@
 	"main": "./workers/app.ts",
 	// maintenance `17 18 * * *`, RSI `47 */6 * * *`. scheduled()가 cron 식으로 갈라 실행한다.
 	"triggers": { "crons": ["17 18 * * *", "47 */6 * * *"] },
+	// 유지보수 cron이 기본 30s를 초과(실측 exceededCpu·cpu 32s, candidate-sync·place-maintenance 미완료).
+	// 리스 기반 재개 가능하지만 실행당 드레인율을 위해 상향. HTTP 실측 cpu 18-131ms라 상향 여유는 이론적 위험뿐.
+	"limits": { "cpu_ms": 120000 },
 	"preview_urls": false,
 	"routes": [
 		{ "pattern": "retaste.dev", "custom_domain": true },
