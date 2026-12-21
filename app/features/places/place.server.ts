@@ -30,6 +30,7 @@ import { attachTempCatalog } from "../temp-catalog/temp-catalog.server";
 import { PUBLIC_PLACE_PAGE_SIZE } from "./public-place-pagination";
 import { informationDate, publicObservedHours, publicObservedParking, publicObservedPhone, publicOperatingDays } from "./public-information";
 import { reviewedPlacePhotoOriginal } from "../poi-media/photo-original-sources";
+import { VISUAL_IMAGE_OBJECT_POSITIONS } from "../poi-media/visual-image-focal-points";
 
 interface UpsertPlaceInput {
   id: string;
@@ -306,8 +307,10 @@ async function selectPublicPlaces(
 
   return tempRows.map((row) => {
     const votes = voteCounts.get(row.id);
+    const cardImageUrl = row.heroImageUrl ?? row.visualImageUrl ?? null;
     return {
       ...row,
+      imageObjectPosition: cardImageUrl ? (VISUAL_IMAGE_OBJECT_POSITIONS[cardImageUrl] ?? null) : null,
       positive: votes?.positive ?? 0,
       negative: votes?.negative ?? 0,
       userPositive: votes?.userPositive ?? 0,

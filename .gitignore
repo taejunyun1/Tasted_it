@@ -15,3 +15,6 @@ output/playwright/
 .playwright-cli/
 .playwright-mcp/
 .superpowers/
+
+# visual focal point generation cache
+scripts/visual-focal-points/.cache/
