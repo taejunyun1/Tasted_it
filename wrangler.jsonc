@@ -22,6 +22,8 @@
 		"APP_BASE_URL": "https://retaste.dev",
 		"STUDENT_WORKSPACE_ENABLED": "true",
 		"ONBOARDING_ENABLED": "true",
+		// 공개 카탈로그 읽기의 D1 읽기 복제 세션 경유. 장애·정합성 의심 시 "false".
+		"D1_CATALOG_REPLICA_ENABLED": "false",
 		"NAVER_PLACE_GEOCODING_ENABLED": "true",
 		"NAVER_LOCAL_SEARCH_ENABLED": "true",
 		"NAVER_LOCAL_SEARCH_DAILY_LIMIT": "20000",

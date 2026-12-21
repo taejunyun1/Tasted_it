@@ -21,7 +21,7 @@ import { PlaceMap } from "../components/map/PlaceMap";
 import { PlaceDetailSheet } from "../components/places/PlaceDetailSheet";
 import { safePlaceDetailSearchPath, type OpenPlaceDetail } from "../components/places/PlaceCard";
 import { PlaceSearchError } from "../components/places/PlaceSearchError";
-import { createDb } from "../db/client.server";
+import { createCatalogReadDb, createDb } from "../db/client.server";
 import { getOptionalUser } from "../features/auth/session.server";
 import {
   parseHomeCurationState,
@@ -103,10 +103,11 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   if (homeState.view === "browse") {
     if (page === null) throw new Response("검색 페이지 번호를 확인해 주세요.", { status: 400, statusText: "INVALID_PAGE" });
+    const catalogDb = createCatalogReadDb(env.DB, { replicationEnabled: env.D1_CATALOG_REPLICA_ENABLED });
     const [{ places, ...pagination }, groups, placeCounts] = await Promise.all([
-      getPublicPlacePage(db, filters, page),
-      listPublicCategoryGroups(db, { query: filters.query, bbox: filters.bbox, tempOnly: filters.tempOnly, excludeTempCatalog: filters.excludeTempCatalog }),
-      filters.tempOnly ? null : getPublicPlaceCounts(db, filters),
+      getPublicPlacePage(catalogDb, filters, page),
+      listPublicCategoryGroups(catalogDb, { query: filters.query, bbox: filters.bbox, tempOnly: filters.tempOnly, excludeTempCatalog: filters.excludeTempCatalog }),
+      filters.tempOnly ? null : getPublicPlaceCounts(catalogDb, filters),
     ]);
     return { ...common, view: "browse" as const, places, groups, placeCounts, pagination, tempOnly: filters.tempOnly, excludeTempCatalog: filters.excludeTempCatalog, curation: null };
   }
