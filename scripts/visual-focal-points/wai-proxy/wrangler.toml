@@ -1,0 +1,6 @@
+name = "wai-focal-proxy"
+compatibility_date = "2026-08-05"
+main = "worker.mjs"
+[ai]
+binding = "AI"
+remote = true

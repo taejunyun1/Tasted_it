@@ -1,4 +1,5 @@
 import type { PlaceVerifiedSource } from "../../features/poi-media/photo-original-sources";
+import { VISUAL_IMAGE_OBJECT_POSITIONS } from "../../features/poi-media/visual-image-focal-points";
 
 type SourceItem = PlaceVerifiedSource & { key: string; visualKind?: "photo" };
 
@@ -28,8 +29,8 @@ export function PlaceSourcesSection({ sources, instagramPostUrl, instagramMediaK
     <ul className="mt-2 space-y-2">
       {items.map((item) => <li key={item.key} className="flex min-h-11 items-center gap-3 rounded-md border border-neutral-200 bg-white px-3 py-2">
         {item.imageUrl && <span className="flex shrink-0 gap-1">
-          <img src={item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-11 w-11 rounded-sm object-cover" />
-          {item.extraImageUrls?.slice(0, 2).map((extraUrl) => <img key={extraUrl} src={extraUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-11 w-11 rounded-sm object-cover" />)}
+          <img src={item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-11 w-11 rounded-sm object-cover" style={VISUAL_IMAGE_OBJECT_POSITIONS[item.imageUrl] ? { objectPosition: VISUAL_IMAGE_OBJECT_POSITIONS[item.imageUrl] } : undefined} />
+          {item.extraImageUrls?.slice(0, 2).map((extraUrl) => <img key={extraUrl} src={extraUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-11 w-11 rounded-sm object-cover" style={VISUAL_IMAGE_OBJECT_POSITIONS[extraUrl] ? { objectPosition: VISUAL_IMAGE_OBJECT_POSITIONS[extraUrl] } : undefined} />)}
         </span>}
         <div className="min-w-0 flex-1 text-xs [overflow-wrap:anywhere]">
           <span className="font-medium">{item.publisher}</span>
