@@ -7,7 +7,7 @@ import { PlaceDiscoveryRail } from "../components/places/PlaceDiscoveryRail";
 import { PlaceDetailSheet } from "../components/places/PlaceDetailSheet";
 import { PlaceRecommendationControls } from "../components/places/PlaceRecommendationControls";
 import { PlaceSearchError, PlaceSearchForm } from "../components/places/PlaceSearchError";
-import { createDb } from "../db/client.server";
+import { createCatalogReadDb, createDb } from "../db/client.server";
 import { getOptionalUser } from "../features/auth/session.server";
 import { getGuestOnboardingFromRequest } from "../features/onboarding/guest-session.server";
 import { getPlaceRecommendationPage } from "../features/places/place-recommendation.server";
@@ -36,6 +36,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const [west, south, east, north] = state.bbox;
   const center = { latitude: (south + north) / 2, longitude: (west + east) / 2 };
   const db = createDb(env.DB);
+  const catalogDb = createCatalogReadDb(env.DB, { replicationEnabled: env.D1_CATALOG_REPLICA_ENABLED });
   const now = new Date().toISOString();
   const user = await getOptionalUser(request);
   const guest = !user && env.ONBOARDING_ENABLED === "true"
@@ -43,8 +44,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     : null;
   const selectedBadges = url.searchParams.getAll("badge");
   const [pagination, groups, recommendations] = await Promise.all([
-    getPublicPlacePage(db, filters, page),
-    listPublicCategoryGroups(db, { excludeTempCatalog: true }),
+    getPublicPlacePage(catalogDb, filters, page),
+    listPublicCategoryGroups(catalogDb, { excludeTempCatalog: true }),
     getPlaceRecommendationPage(db, {
       userId: user?.id,
       tasteBadgeIds: guest ? [...guest.foodBadgeIds, ...guest.styleBadgeIds] : [],
