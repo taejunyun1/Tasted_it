@@ -14,8 +14,8 @@ describe("cloudflare RSI self-check", () => {
     expect(worker).toContain("handleRsiOnDemandRequest");
     expect(worker).toContain("isRsiCron(controller.cron)");
     expect(server).toContain("RSI_ON_DEMAND_PATH");
-    expect(worker.indexOf("if (isRsiCron(controller.cron))")).toBeLessThan(worker.indexOf("Promise.all(["));
-    expect(worker).not.toMatch(/Promise\.all\(\[[^\]]*runScheduledRsiSelfCheck/s);
+    expect(worker.indexOf("if (isRsiCron(controller.cron))")).toBeLessThan(worker.indexOf("runIsolatedCronTasks(tasks)"));
+    expect(worker).not.toMatch(/run:\s*\(\)\s*=>\s*runScheduledRsiSelfCheck/s);
     expect(wrangler).toContain('"RSI_CLOUDFLARE_ENABLED": "true"');
     expect(wrangler).toContain(`"${MAINTENANCE_CRON}"`);
     expect(wrangler).toContain(`"${RSI_CRON}"`);
