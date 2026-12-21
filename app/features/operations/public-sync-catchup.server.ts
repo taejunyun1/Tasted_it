@@ -40,7 +40,7 @@ function wait(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
-function runSummary(run: NonNullable<Awaited<ReturnType<typeof findResumablePublicSync>>>, now: string) {
+function summarizeSyncRun(run: NonNullable<Awaited<ReturnType<typeof findResumablePublicSync>>>, now: string) {
   const state = describePublicSync(run, now);
   return {
     runId: state.id,
@@ -219,7 +219,7 @@ export async function runPublicSyncCatchup(db: AppDb, input: CatchupPayload & {
     inserted: batches.reduce((sum, batch) => sum + batch.inserted, 0),
     updated: batches.reduce((sum, batch) => sum + batch.updated, 0),
     batches,
-    run: lastRun ? runSummary(lastRun, now()) : null,
+    run: lastRun ? summarizeSyncRun(lastRun, now()) : null,
   };
   await db.insert(adminAuditLogs).values({
     id: crypto.randomUUID(),

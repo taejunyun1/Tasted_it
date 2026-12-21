@@ -3,7 +3,7 @@ import { isRouteErrorResponse } from "react-router";
 export type MapReadFailure = { mapReadFailed: true; status: number; mapReadPath: string };
 export type MapReadSnapshot<T> = { scope: string; data: T; path: string };
 
-export function keepMapShell(input: { currentUrl: URL; nextUrl: URL; formMethod?: string; actionStatus?: number; actionResult?: unknown }): boolean {
+export function shouldKeepMapShell(input: { currentUrl: URL; nextUrl: URL; formMethod?: string; actionStatus?: number; actionResult?: unknown }): boolean {
   if (input.formMethod && input.formMethod.toUpperCase() !== "GET") return false;
   if (input.actionStatus !== undefined || input.actionResult !== undefined) return false;
   return input.currentUrl.origin === input.nextUrl.origin

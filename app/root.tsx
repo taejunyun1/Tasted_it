@@ -9,13 +9,13 @@ import { getGuestChoiceMergeState } from "./features/onboarding/guest-saves.serv
 import { GuestMergeRetry } from "./components/onboarding/GuestMergeRetry";
 import { PlaceSearchError } from "./components/places/PlaceSearchError";
 import { CourseSearchError } from "./components/courses/CourseSearchError";
-import { keepMapShell } from "./features/maps/map-read-recovery";
+import { shouldKeepMapShell } from "./features/maps/map-read-recovery";
 import { mapViewerKey } from "./features/maps/map-viewer-key.server";
 import "./styles/fonts.css";
 import "./app.css";
 import "./styles/design-system.css";
 
-export const shouldRevalidate: ShouldRevalidateFunction = (input) => keepMapShell(input) ? false : input.defaultShouldRevalidate;
+export const shouldRevalidate: ShouldRevalidateFunction = (input) => shouldKeepMapShell(input) ? false : input.defaultShouldRevalidate;
 
 export async function loader({ request }: Route.LoaderArgs) {
   const user = await getOptionalUser(request);
