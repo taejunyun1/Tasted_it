@@ -471,17 +471,13 @@ export async function getLatestRatingSnapshot(db: AppDb, placeId: string, now = 
   return snapshot;
 }
 
-export async function loadRatingSnapshotData(db: AppDb, placeIds: string[], now = new Date().toISOString()) {
+// 반환된 쿼리는 미실행 빌더다 — 호출부가 await하거나 db.batch에 넣어 같은 왕복으로 묶을 수 있다.
+export function buildRatingSnapshotQueries(db: AppDb, placeIds: string[], now = new Date().toISOString()) {
   const uniquePlaceIds = [...new Set(placeIds)];
-  if (uniquePlaceIds.length === 0) {
-    return {
-      latestSnapshot: new Map<string, typeof ratingSnapshots.$inferSelect>(),
-      previousComputedAt: new Map<string, string | null>(),
-    };
-  }
+  if (uniquePlaceIds.length === 0) return null;
   const inSelectedPlaces = () => sql`${ratingSnapshots.placeId} in (select value from json_each(${JSON.stringify(uniquePlaceIds)}))`;
-  const [snapshots, previousCalculations] = await Promise.all([
-    db
+  return {
+    snapshots: db
       .select()
       .from(ratingSnapshots)
       .where(
@@ -491,11 +487,17 @@ export async function loadRatingSnapshotData(db: AppDb, placeIds: string[], now 
         ),
       )
       .orderBy(desc(ratingSnapshots.computedAt)),
-    db.select({
+    previousCalculations: db.select({
       placeId: ratingSnapshots.placeId,
       computedAt: sql<string | null>`max(${ratingSnapshots.computedAt})`,
     }).from(ratingSnapshots).where(inSelectedPlaces()).groupBy(ratingSnapshots.placeId),
-  ]);
+  };
+}
+
+export function ratingSnapshotDataFromRows(
+  snapshots: (typeof ratingSnapshots.$inferSelect)[],
+  previousCalculations: { placeId: string; computedAt: string | null }[],
+) {
   const latestSnapshot = new Map<string, (typeof snapshots)[number]>();
   for (const snapshot of snapshots) {
     if (!latestSnapshot.has(snapshot.placeId))
@@ -505,6 +507,18 @@ export async function loadRatingSnapshotData(db: AppDb, placeIds: string[], now 
     latestSnapshot,
     previousComputedAt: new Map(previousCalculations.map((row) => [row.placeId, row.computedAt])),
   };
+}
+
+export async function loadRatingSnapshotData(db: AppDb, placeIds: string[], now = new Date().toISOString()) {
+  const queries = buildRatingSnapshotQueries(db, placeIds, now);
+  if (!queries) {
+    return {
+      latestSnapshot: new Map<string, typeof ratingSnapshots.$inferSelect>(),
+      previousComputedAt: new Map<string, string | null>(),
+    };
+  }
+  const [snapshots, previousCalculations] = await Promise.all([queries.snapshots, queries.previousCalculations]);
+  return ratingSnapshotDataFromRows(snapshots, previousCalculations);
 }
 
 export function applyRatingSnapshotData<
