@@ -68,7 +68,7 @@ export async function action({ request }: Route.ActionArgs) {
       { status: invalid ? 400 : auth ? 403 : 503, headers: PRIVATE });
   }
 }
-function download(csv: string, filename: string) {
+function downloadCsv(csv: string, filename: string) {
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const anchor = document.createElement("a");
   anchor.href = url; anchor.download = filename; anchor.click();
@@ -96,7 +96,7 @@ export default function AdminRecords({ loaderData: state, actionData }: Route.Co
         <h3>CSV 생성됨 · {result.rowCount}건</h3>
         <p>{result.filters.from} – {result.filters.to} UTC · {result.filters.view === "audit" ? "감사 기록" : "작업 영수증"} · {result.filters.kind === "all" ? "전체 종류" : ACTIVITY_KINDS[result.filters.kind]}</p>
         <p>목록 기준 {result.cutoff}. {result.truncated ? "행 상한에 도달해 나머지 기록이 있습니다. 같은 조건으로 다음 페이지를 생성하세요." : "이 조건의 마지막 페이지입니다."}</p>
-        <button type="button" onClick={() => download(result.csv, result.filename)}>CSV 다운로드</button>
+        <button type="button" onClick={() => downloadCsv(result.csv, result.filename)}>CSV 다운로드</button>
         {result.nextCursor && <Form method="post">{Object.entries(result.filters).map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}<input type="hidden" name="cursor" value={result.nextCursor} /><button disabled={busy || !state.canExport}>같은 조건의 다음 페이지 생성</button></Form>}
         <p className="admin-home__note">감사 기록은 CSV 생성 사실을 뜻하며 실제 파일 저장 완료를 확인한 기록은 아닙니다.</p>
       </div>}

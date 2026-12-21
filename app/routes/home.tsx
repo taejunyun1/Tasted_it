@@ -14,7 +14,7 @@ import { HomeCurationPanel } from "../components/map/HomeCurationPanel";
 import { HomeCurationSheet, type HomeSheetSnap } from "../components/map/HomeCurationSheet";
 import { MapExplorerPanel, type BrowseMobileView } from "../components/map/MapExplorerPanel";
 import { MapReadBoundary, MapReadError, useMapViewerKey } from "../components/map/MapReadBoundary";
-import { isMapReadFailure, keepMapShell, readMapData } from "../features/maps/map-read-recovery";
+import { isMapReadFailure, shouldKeepMapShell, readMapData } from "../features/maps/map-read-recovery";
 import { mapViewerKey } from "../features/maps/map-viewer-key.server";
 import { MapPlaceDetail } from "../components/map/MapPlaceDetail";
 import { PlaceMap } from "../components/map/PlaceMap";
@@ -74,7 +74,7 @@ export const shouldRevalidate: ShouldRevalidateFunction = (input) => {
   const { currentUrl, nextUrl, defaultShouldRevalidate } = input;
   const currentView = parseHomeCurationState(currentUrl.search).view;
   const nextView = parseHomeCurationState(nextUrl.search).view;
-  if (keepMapShell(input) && currentView === "curated" && nextView === "curated") return false;
+  if (shouldKeepMapShell(input) && currentView === "curated" && nextView === "curated") return false;
   return defaultShouldRevalidate;
 };
 

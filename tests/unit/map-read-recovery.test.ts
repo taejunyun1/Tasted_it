@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { keepMapShell, mapReadPath, readMapData, readMapResource, reconcileMapRead } from "../../app/features/maps/map-read-recovery";
+import { shouldKeepMapShell, mapReadPath, readMapData, readMapResource, reconcileMapRead } from "../../app/features/maps/map-read-recovery";
 
 it("normalizes single-fetch paths and preserves requested filters", async () => {
   const path = "/maps/ramen-detail?bbox=126.9%2C35.1%2C127%2C35.2&q=국밥&selected=p1&view=list";
@@ -50,15 +50,15 @@ it("keeps resource failure bound to the current token without caching or replayi
 it("keeps the map shell only for same-path GET filter changes", () => {
   for (const pathname of ["/", "/maps/ramen-detail"]) {
     const currentUrl = new URL(`https://example.test${pathname}?q=before`), nextUrl = new URL(`https://example.test${pathname}?q=after`);
-    expect(keepMapShell({ currentUrl, nextUrl })).toBe(true);
-    expect(keepMapShell({ currentUrl, nextUrl, formMethod: "GET" })).toBe(true);
-    for (const formMethod of ["POST", "PATCH", "PUT", "DELETE"]) expect(keepMapShell({ currentUrl, nextUrl, formMethod })).toBe(false);
-    expect(keepMapShell({ currentUrl, nextUrl, actionStatus: 200 })).toBe(false);
-    expect(keepMapShell({ currentUrl, nextUrl, actionResult: {} })).toBe(false);
-    expect(keepMapShell({ currentUrl, nextUrl: currentUrl })).toBe(false);
+    expect(shouldKeepMapShell({ currentUrl, nextUrl })).toBe(true);
+    expect(shouldKeepMapShell({ currentUrl, nextUrl, formMethod: "GET" })).toBe(true);
+    for (const formMethod of ["POST", "PATCH", "PUT", "DELETE"]) expect(shouldKeepMapShell({ currentUrl, nextUrl, formMethod })).toBe(false);
+    expect(shouldKeepMapShell({ currentUrl, nextUrl, actionStatus: 200 })).toBe(false);
+    expect(shouldKeepMapShell({ currentUrl, nextUrl, actionResult: {} })).toBe(false);
+    expect(shouldKeepMapShell({ currentUrl, nextUrl: currentUrl })).toBe(false);
   }
   for (const pathname of ["/login", "/me", "/admin", "/maps/one/two", "/signup"]) {
-    expect(keepMapShell({ currentUrl: new URL(`https://example.test${pathname}?a=1`), nextUrl: new URL(`https://example.test${pathname}?a=2`) })).toBe(false);
+    expect(shouldKeepMapShell({ currentUrl: new URL(`https://example.test${pathname}?a=1`), nextUrl: new URL(`https://example.test${pathname}?a=2`) })).toBe(false);
   }
-  expect(keepMapShell({ currentUrl: new URL("https://example.test/maps/one"), nextUrl: new URL("https://example.test/maps/two?q=next") })).toBe(false);
+  expect(shouldKeepMapShell({ currentUrl: new URL("https://example.test/maps/one"), nextUrl: new URL("https://example.test/maps/two?q=next") })).toBe(false);
 });

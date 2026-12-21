@@ -67,7 +67,7 @@ function detailTypeKey(candidate: HomeRankingCandidate) {
     ?? candidate.place.primaryCategory.slug;
 }
 
-function coreFeature(candidate: HomeRankedCandidate, mode: StandardMode | "golden") {
+function featureForMode(candidate: HomeRankedCandidate, mode: StandardMode | "golden") {
   if (mode === "taste") return candidate.features.taste;
   if (mode === "time" || mode === "now") return candidate.features.time;
   if (mode === "discovery") return candidate.features.discovery;
@@ -83,7 +83,7 @@ function compareRanked(
 ) {
   return rightScore - leftScore
     || right.features.freshness - left.features.freshness
-    || coreFeature(right, mode) - coreFeature(left, mode)
+    || featureForMode(right, mode) - featureForMode(left, mode)
     || right.features.variation - left.features.variation
     || stableHash(left.place.id) - stableHash(right.place.id)
     || left.place.id.localeCompare(right.place.id);
