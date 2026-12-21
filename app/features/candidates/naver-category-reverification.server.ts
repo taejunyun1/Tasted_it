@@ -223,7 +223,84 @@ async function upsertVerification(db: AppDb, input: {
   });
 }
 
-async function prepare(db: AppDb, input: Input, runId: string) {
+type ReverificationLoopContext = {
+  input: Input;
+  runId: string;
+  categoryBySlug: Map<string, { id: string; slug: string }>;
+  categoryById: Map<string, string>;
+  terminalSlugs: Set<string>;
+  usedByRegion: Record<RegionCode, number>;
+};
+
+type ReverificationLoopStats = { apiCalls: number; extraCalls: Record<RegionCode, number> };
+
+async function prepareReverificationRow(db: AppDb, row: WorkRow, ctx: ReverificationLoopContext, stats: ReverificationLoopStats): Promise<Prepared> {
+  const { input, runId, categoryBySlug, categoryById, terminalSlugs, usedByRegion } = ctx;
+  const fingerprint = await inputFingerprint(row);
+  const cached = await db.query.naverLocalCategoryVerifications.findFirst({ where: eq(naverLocalCategoryVerifications.businessLicenseId, row.businessLicenseId) });
+  let match: NaverLocalCategoryMatch;
+  let code: string | null = null;
+  if (cached && cached.status === "VERIFIED" && cached.inputFingerprint === fingerprint && cached.expiresAt && cached.expiresAt > input.now) {
+    match = toCachedMatch(cached, categoryById);
+  } else if (!isNaverRegionSearchEnabled(row.regionCode)) {
+    return { placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: null, toCategoryId: null, decision: "SKIPPED", reason: "이 지역 NAVER 확인이 꺼져 있습니다", confidenceScore: 0, evidenceCodes: [] };
+  } else if (!input.adapter.accounted && usedByRegion[row.regionCode] + stats.extraCalls[row.regionCode] >= naverRegionBudget(row.regionCode, input.dailyLimit)) {
+    return { placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: null, toCategoryId: null, decision: "SKIPPED", reason: "이 지역 NAVER 일일 확인 한도에 도달", confidenceScore: 0, evidenceCodes: [] };
+  } else {
+    try {
+      const results = await input.adapter.search({ businessName: row.businessName, address: row.address, regionCode: row.regionCode }, { source: "CATEGORY_REVERIFICATION", runId });
+      stats.apiCalls += 1;
+      stats.extraCalls[row.regionCode] += 1;
+      match = matchNaverLocalCategory({
+        businessName: row.businessName,
+        address: row.address,
+        latitude: row.latitude,
+        longitude: row.longitude,
+        regionCode: row.regionCode,
+        results,
+        terminalSlugs,
+      });
+    } catch (error) {
+      code = failureCode(error);
+      // A disabled feature is an operation-level state, not a failed result for
+      // every individual place. Let the route surface the safe-stop notice.
+      if (code === "NAVER_LOCAL_SEARCH_DISABLED" || code === "NAVER_ACCOUNTING_UNAVAILABLE") throw error;
+      if (code === "NAVER_LOCAL_SEARCH_QUOTA") {
+        return { placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: null, toCategoryId: null, decision: "SKIPPED", reason: "NAVER 일일 확인 한도에 도달", confidenceScore: 0, evidenceCodes: [] };
+      }
+      stats.apiCalls += 1;
+      stats.extraCalls[row.regionCode] += 1;
+      match = { status: "FAILED", mappedCategorySlug: null, matchScore: 0, specificityScore: 0, confidenceScore: 0, evidenceCodes: [] };
+    }
+  }
+
+  const classification = classifyCandidate({ sourceType: row.sourceType, businessSubtype: row.businessSubtype, businessName: row.businessName, address: row.address });
+  const decision = decideCategoryAuthority({
+    rule: classification,
+    subtypeSlug: getAuthoritativeSubtypeCategorySlug({ sourceType: row.sourceType, businessSubtype: row.businessSubtype, businessName: row.businessName, address: row.address }, classification),
+    nameSlug: getStrongestNameFoodCategorySlug({ sourceType: row.sourceType, businessSubtype: row.businessSubtype, businessName: row.businessName, address: row.address }),
+    naver: match,
+  });
+  const mappedCategory = decision.naver?.mappedCategorySlug ? categoryBySlug.get(decision.naver.mappedCategorySlug) ?? null : null;
+  const verifiedSameSubtype = decision.naver?.status === "VERIFIED"
+    && decision.naver.mappedCategorySlug === decision.categorySlug
+    && decision.naver.confidenceScore >= 80
+    && decision.naver.evidenceCodes.includes("SOURCE_SUBTYPE_MATCH")
+    && decision.confidence !== "CONFLICT";
+  await upsertVerification(db, { businessLicenseId: row.businessLicenseId, fingerprint, match: decision.naver ?? match, mappedCategoryId: mappedCategory?.id ?? null, now: input.now, failureCode: code });
+  if (match.status === "FAILED") {
+    return { placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: null, toCategoryId: null, decision: "FAILED", reason: "NAVER 확인을 완료하지 못함", confidenceScore: 0, evidenceCodes: [] };
+  } else if (!verifiedSameSubtype || !mappedCategory) {
+    return { placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: decision.categorySlug, toCategoryId: mappedCategory?.id ?? null, decision: "MANUAL", reason: decision.reasons[0] ?? "자동 변경 근거 부족", confidenceScore: decision.confidenceScore, evidenceCodes: decision.naver?.evidenceCodes ?? [] };
+  } else if (row.fromSlug === decision.categorySlug) {
+    return { placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: decision.categorySlug, toCategoryId: mappedCategory.id, decision: "KEEP", reason: "NAVER·원천 업태와 현재 카테고리가 일치", confidenceScore: decision.confidenceScore, evidenceCodes: decision.naver?.evidenceCodes ?? [] };
+  } else {
+    return { placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: decision.categorySlug, toCategoryId: mappedCategory.id, decision: "CHANGE", reason: "NAVER 상호·위치 및 원천 업태가 일치", confidenceScore: decision.confidenceScore, evidenceCodes: decision.naver?.evidenceCodes ?? [] };
+  }
+}
+
+
+async function prepareReverificationRows(db: AppDb, input: Input, runId: string) {
   const limit = validLimit(input.limit);
   const { rows, hasNext, categoryRows } = await listWork(db, { afterPlaceId: input.afterPlaceId, limit });
   const categoryBySlug = new Map(categoryRows.map((category) => [category.slug, category]));
@@ -231,78 +308,14 @@ async function prepare(db: AppDb, input: Input, runId: string) {
   const terminalSlugs = new Set(categoryRows.filter((category) => getTerminalCategoryIds(categoryRows).has(category.id)).map((category) => category.slug));
   const usedByRegion = Object.fromEntries(await Promise.all(ACTIVE_REGION_CODES.map(async (code) =>
     [code, await getNaverLocalSearchApiCallsToday(db, input.now, code)] as const))) as Record<RegionCode, number>;
-  const extraCalls: Record<RegionCode, number> = { GWANGJU: 0, JEONNAM: 0 };
-  let apiCalls = 0;
+  const stats: ReverificationLoopStats = { apiCalls: 0, extraCalls: { GWANGJU: 0, JEONNAM: 0 } };
   const prepared: Prepared[] = [];
 
   for (const row of rows) {
-    const fingerprint = await inputFingerprint(row);
-    const cached = await db.query.naverLocalCategoryVerifications.findFirst({ where: eq(naverLocalCategoryVerifications.businessLicenseId, row.businessLicenseId) });
-    let match: NaverLocalCategoryMatch;
-    let code: string | null = null;
-    if (cached && cached.status === "VERIFIED" && cached.inputFingerprint === fingerprint && cached.expiresAt && cached.expiresAt > input.now) {
-      match = toCachedMatch(cached, categoryById);
-    } else if (!isNaverRegionSearchEnabled(row.regionCode)) {
-      prepared.push({ placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: null, toCategoryId: null, decision: "SKIPPED", reason: "이 지역 NAVER 확인이 꺼져 있습니다", confidenceScore: 0, evidenceCodes: [] });
-      continue;
-    } else if (!input.adapter.accounted && usedByRegion[row.regionCode] + extraCalls[row.regionCode] >= naverRegionBudget(row.regionCode, input.dailyLimit)) {
-      prepared.push({ placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: null, toCategoryId: null, decision: "SKIPPED", reason: "이 지역 NAVER 일일 확인 한도에 도달", confidenceScore: 0, evidenceCodes: [] });
-      continue;
-    } else {
-      try {
-        const results = await input.adapter.search({ businessName: row.businessName, address: row.address, regionCode: row.regionCode }, { source: "CATEGORY_REVERIFICATION", runId });
-        apiCalls += 1;
-        extraCalls[row.regionCode] += 1;
-        match = matchNaverLocalCategory({
-          businessName: row.businessName,
-          address: row.address,
-          latitude: row.latitude,
-          longitude: row.longitude,
-          regionCode: row.regionCode,
-          results,
-          terminalSlugs,
-        });
-      } catch (error) {
-        code = failureCode(error);
-        // A disabled feature is an operation-level state, not a failed result for
-        // every individual place. Let the route surface the safe-stop notice.
-        if (code === "NAVER_LOCAL_SEARCH_DISABLED" || code === "NAVER_ACCOUNTING_UNAVAILABLE") throw error;
-        if (code === "NAVER_LOCAL_SEARCH_QUOTA") {
-          prepared.push({ placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: null, toCategoryId: null, decision: "SKIPPED", reason: "NAVER 일일 확인 한도에 도달", confidenceScore: 0, evidenceCodes: [] });
-          continue;
-        }
-        apiCalls += 1;
-        extraCalls[row.regionCode] += 1;
-        match = { status: "FAILED", mappedCategorySlug: null, matchScore: 0, specificityScore: 0, confidenceScore: 0, evidenceCodes: [] };
-      }
-    }
-
-    const classification = classifyCandidate({ sourceType: row.sourceType, businessSubtype: row.businessSubtype, businessName: row.businessName, address: row.address });
-    const decision = decideCategoryAuthority({
-      rule: classification,
-      subtypeSlug: getAuthoritativeSubtypeCategorySlug({ sourceType: row.sourceType, businessSubtype: row.businessSubtype, businessName: row.businessName, address: row.address }, classification),
-      nameSlug: getStrongestNameFoodCategorySlug({ sourceType: row.sourceType, businessSubtype: row.businessSubtype, businessName: row.businessName, address: row.address }),
-      naver: match,
-    });
-    const mappedCategory = decision.naver?.mappedCategorySlug ? categoryBySlug.get(decision.naver.mappedCategorySlug) ?? null : null;
-    const verifiedSameSubtype = decision.naver?.status === "VERIFIED"
-      && decision.naver.mappedCategorySlug === decision.categorySlug
-      && decision.naver.confidenceScore >= 80
-      && decision.naver.evidenceCodes.includes("SOURCE_SUBTYPE_MATCH")
-      && decision.confidence !== "CONFLICT";
-    await upsertVerification(db, { businessLicenseId: row.businessLicenseId, fingerprint, match: decision.naver ?? match, mappedCategoryId: mappedCategory?.id ?? null, now: input.now, failureCode: code });
-    if (match.status === "FAILED") {
-      prepared.push({ placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: null, toCategoryId: null, decision: "FAILED", reason: "NAVER 확인을 완료하지 못함", confidenceScore: 0, evidenceCodes: [] });
-    } else if (!verifiedSameSubtype || !mappedCategory) {
-      prepared.push({ placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: decision.categorySlug, toCategoryId: mappedCategory?.id ?? null, decision: "MANUAL", reason: decision.reasons[0] ?? "자동 변경 근거 부족", confidenceScore: decision.confidenceScore, evidenceCodes: decision.naver?.evidenceCodes ?? [] });
-    } else if (row.fromSlug === decision.categorySlug) {
-      prepared.push({ placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: decision.categorySlug, toCategoryId: mappedCategory.id, decision: "KEEP", reason: "NAVER·원천 업태와 현재 카테고리가 일치", confidenceScore: decision.confidenceScore, evidenceCodes: decision.naver?.evidenceCodes ?? [] });
-    } else {
-      prepared.push({ placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug, toSlug: decision.categorySlug, toCategoryId: mappedCategory.id, decision: "CHANGE", reason: "NAVER 상호·위치 및 원천 업태가 일치", confidenceScore: decision.confidenceScore, evidenceCodes: decision.naver?.evidenceCodes ?? [] });
-    }
+    prepared.push(await prepareReverificationRow(db, row, { input, runId, categoryBySlug, categoryById, terminalSlugs, usedByRegion }, stats));
   }
-  if (input.adapter.accounted) apiCalls = await countNaverDispatches(db.$client, runId);
-  return { prepared, hasNext, apiCalls, regionCode: uniqueRunRegion(rows.map((row) => row.regionCode)) };
+  if (input.adapter.accounted) stats.apiCalls = await countNaverDispatches(db.$client, runId);
+  return { prepared, hasNext, apiCalls: stats.apiCalls, regionCode: uniqueRunRegion(rows.map((row) => row.regionCode)) };
 }
 
 async function runCategoryReverification(db: AppDb, input: Input | ApplyInput, mode: "PREVIEW" | "APPLY") {
@@ -318,7 +331,7 @@ async function runCategoryReverification(db: AppDb, input: Input | ApplyInput, m
     createdBy: "actorUserId" in input ? input.actorUserId : null,
   });
   try {
-    const { prepared, hasNext, apiCalls, regionCode } = await prepare(db, input, runId);
+    const { prepared, hasNext, apiCalls, regionCode } = await prepareReverificationRows(db, input, runId);
     if (mode === "APPLY") {
       for (const item of prepared) {
         if (item.decision !== "CHANGE" || !item.toCategoryId || !("actorUserId" in input)) continue;
