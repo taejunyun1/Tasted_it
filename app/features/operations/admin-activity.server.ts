@@ -46,6 +46,44 @@ function timestamp(value: unknown) {
   return normalizeActivityTime(value);
 }
 
+function observeLeasedJobStatus(current: { status: string; lease_expires_at: string | null } | null, now: string) {
+  let observed = current && ["PENDING", "RUNNING", "COMPLETED", "FAILED", "CANCELLED"].includes(current.status) ? current.status : "UNKNOWN";
+  if (current?.status === "RUNNING") observed = !current.lease_expires_at ? "UNKNOWN" : current.lease_expires_at <= now ? "STALE" : "RUNNING";
+  return observed;
+}
+
+type ObservedJob = { reference: string; status: string; checkedAt: string; finishedAt: string | null };
+
+async function observeRatingJob(database: D1Database, linked: boolean, result: Record<string, unknown> | null, now: string): Promise<ObservedJob> {
+  const jobId = identifier(result?.jobId), placeId = identifier(result?.placeId), configId = identifier(result?.configId);
+  const current = linked && jobId && placeId && configId ? await database.prepare(`SELECT status,lease_expires_at,finished_at FROM rating_recompute_jobs
+    WHERE id=? AND place_id=? AND config_id=? AND scope='PLACE'`).bind(jobId, placeId, configId).first<{ status: string; lease_expires_at: string | null; finished_at: string | null }>() : null;
+  const observed = observeLeasedJobStatus(current, now);
+  return { reference: await reference(jobId), status: observed,
+    checkedAt: now, finishedAt: timestamp(current?.finished_at) };
+}
+
+async function observePublicSyncRun(database: D1Database, linked: boolean, result: Record<string, unknown> | null, now: string): Promise<ObservedJob> {
+  const runId = identifier(result?.runId);
+  const current = linked && runId && typeof result?.sourceType === "string" && typeof result?.addressField === "string"
+    ? await database.prepare(`SELECT status,lease_id,lease_expires_at,finished_at FROM public_data_sync_runs
+        WHERE id=? AND source_type=? AND address_field=? AND region_code='GWANGJU_JEONNAM'`)
+      .bind(runId, result.sourceType, result.addressField).first<{ status: string; lease_id: string | null; lease_expires_at: string | null; finished_at: string | null }>() : null;
+  const known = current && ["PENDING", "RUNNING", "COMPLETED", "FAILED", "CANCELLED"].includes(current.status)
+    && !(current.status === "RUNNING" && !current.lease_id);
+  return { reference: await reference(runId), status: known ? (current.status === "RUNNING" && current.lease_expires_at && current.lease_expires_at <= now ? "STALE" : current.status) : "UNKNOWN", checkedAt: now, finishedAt: timestamp(current?.finished_at) };
+}
+
+async function observeParkingSyncRun(database: D1Database, linked: boolean, result: Record<string, unknown> | null, now: string): Promise<ObservedJob> {
+  const runId = identifier(result?.runId), snapshotId = identifier(result?.snapshotId);
+  const current = linked && runId && snapshotId && ["PARKING", "EV"].includes(String(result?.source))
+    ? await database.prepare(`SELECT status,lease_expires_at,finished_at FROM parking_sync_runs
+        WHERE id=? AND snapshot_id=? AND source=?`).bind(runId, snapshotId, String(result?.source))
+      .first<{ status: string; lease_expires_at: string | null; finished_at: string | null }>() : null;
+  const observed = observeLeasedJobStatus(current, now);
+  return { reference: await reference(runId), status: observed, checkedAt: now, finishedAt: timestamp(current?.finished_at) };
+}
+
 async function readAdminOperationDetail(database: D1Database, operationId: string, now: string) {
   const row = await database.prepare(`SELECT o.id,o.kind,o.actor_user_id,o.status,o.created_at,o.expires_at,o.committed_at,
     o.summary_json,o.result_json,c.operation_id AS receipt_id,${AUDIT_COUNT} AS audit_count
@@ -112,33 +150,13 @@ async function readAdminOperationDetail(database: D1Database, operationId: strin
     fields.push({ label: "요청 결과", value: action && labels[action.state] ? labels[action.state] : "결과 불명 · 조회 필요" });
   }
   if ((kind === "RATING_RECOMPUTE" || kind === "RATING_JOB_CONTROL") && row.status === "COMMITTED") {
-    const jobId = identifier(result?.jobId), placeId = identifier(result?.placeId), configId = identifier(result?.configId);
-    const current = linked && jobId && placeId && configId ? await database.prepare(`SELECT status,lease_expires_at,finished_at FROM rating_recompute_jobs
-      WHERE id=? AND place_id=? AND config_id=? AND scope='PLACE'`).bind(jobId, placeId, configId).first<{ status: string; lease_expires_at: string | null; finished_at: string | null }>() : null;
-    let observed = current && ["PENDING", "RUNNING", "COMPLETED", "FAILED", "CANCELLED"].includes(current.status) ? current.status : "UNKNOWN";
-    if (current?.status === "RUNNING") observed = !current.lease_expires_at ? "UNKNOWN" : current.lease_expires_at <= now ? "STALE" : "RUNNING";
-    job = { reference: await reference(jobId), status: observed,
-      checkedAt: now, finishedAt: timestamp(current?.finished_at) };
+    job = await observeRatingJob(database, linked, result, now);
   }
   if (kind === "PUBLIC_SYNC_CONTROL" && row.status === "COMMITTED") {
-    const runId = identifier(result?.runId);
-    const current = linked && runId && typeof result?.sourceType === "string" && typeof result?.addressField === "string"
-      ? await database.prepare(`SELECT status,lease_id,lease_expires_at,finished_at FROM public_data_sync_runs
-          WHERE id=? AND source_type=? AND address_field=? AND region_code='GWANGJU_JEONNAM'`)
-        .bind(runId, result.sourceType, result.addressField).first<{ status: string; lease_id: string | null; lease_expires_at: string | null; finished_at: string | null }>() : null;
-    const known = current && ["PENDING", "RUNNING", "COMPLETED", "FAILED", "CANCELLED"].includes(current.status)
-      && !(current.status === "RUNNING" && !current.lease_id);
-    job = { reference: await reference(runId), status: known ? (current.status === "RUNNING" && current.lease_expires_at && current.lease_expires_at <= now ? "STALE" : current.status) : "UNKNOWN", checkedAt: now, finishedAt: timestamp(current?.finished_at) };
+    job = await observePublicSyncRun(database, linked, result, now);
   }
   if (kind === "PARKING_SYNC_CONTROL" && row.status === "COMMITTED") {
-    const runId = identifier(result?.runId), snapshotId = identifier(result?.snapshotId);
-    const current = linked && runId && snapshotId && ["PARKING", "EV"].includes(String(result?.source))
-      ? await database.prepare(`SELECT status,lease_expires_at,finished_at FROM parking_sync_runs
-          WHERE id=? AND snapshot_id=? AND source=?`).bind(runId, snapshotId, String(result?.source))
-        .first<{ status: string; lease_expires_at: string | null; finished_at: string | null }>() : null;
-    let observed = current && ["PENDING", "RUNNING", "COMPLETED", "FAILED", "CANCELLED"].includes(current.status) ? current.status : "UNKNOWN";
-    if (current?.status === "RUNNING") observed = !current.lease_expires_at ? "UNKNOWN" : current.lease_expires_at <= now ? "STALE" : "RUNNING";
-    job = { reference: await reference(runId), status: observed, checkedAt: now, finishedAt: timestamp(current?.finished_at) };
+    job = await observeParkingSyncRun(database, linked, result, now);
   }
   return {
     operationId: row.id, kind, title: kind ? ACTIVITY_KINDS[kind] : "기타 작업", state: status(row, now),
