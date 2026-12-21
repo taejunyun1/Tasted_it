@@ -13,6 +13,7 @@ import { cleanupPilotPhotos } from "../app/features/ratings/student-review-pilot
 import { handleIntakeNaverVerificationRequest } from "../app/features/operations/intake-naver-verification.server";
 import { handlePublicSyncCatchupRequest } from "../app/features/operations/public-sync-catchup.server";
 import { handleRsiOnDemandRequest, runScheduledRsiSelfCheck } from "../app/features/operations/rsi-self-check.server";
+import { runIsolatedCronTasks, type CronTask } from "../app/features/operations/cron-runner.server";
 import { handleVisualSourceDiscoveryRequest } from "../app/features/operations/visual-source-discovery.server";
 import { handleGooglePlacesProbeRequest } from "../app/features/operations/google-places-probe.server";
 
@@ -47,15 +48,17 @@ export default withDeploymentFence<Env & Pick<Cloudflare.Env,
       ctx.waitUntil(runScheduledRsiSelfCheck(env));
       return;
     }
-    if (env.STUDENT_REVIEW_PILOT_PHOTOS) {
-      ctx.waitUntil(cleanupPilotPhotos(createDb(env.DB), env.STUDENT_REVIEW_PILOT_PHOTOS, new Date().toISOString()));
+    const tasks: CronTask[] = [
+      { name: "candidate-sync", run: () => runScheduledCandidateSync(env) },
+      { name: "rating-maintenance", run: () => runScheduledRatingMaintenance(env) },
+      { name: "place-maintenance", run: () => runScheduledPlaceMaintenance(env) },
+      { name: "parking-sync", run: () => runScheduledParkingSync(env) },
+      { name: "onboarding-data-lifecycle", run: () => runScheduledOnboardingDataLifecycle(env) },
+    ];
+    const pilotPhotos = env.STUDENT_REVIEW_PILOT_PHOTOS;
+    if (pilotPhotos) {
+      tasks.push({ name: "pilot-photo-cleanup", run: () => cleanupPilotPhotos(createDb(env.DB), pilotPhotos, new Date().toISOString()) });
     }
-    ctx.waitUntil(Promise.all([
-      runScheduledCandidateSync(env),
-      runScheduledRatingMaintenance(env),
-      runScheduledPlaceMaintenance(env),
-      runScheduledParkingSync(env),
-      runScheduledOnboardingDataLifecycle(env),
-    ]));
+    ctx.waitUntil(runIsolatedCronTasks(tasks));
   },
 });
