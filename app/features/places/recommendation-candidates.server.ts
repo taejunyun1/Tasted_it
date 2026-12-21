@@ -1,12 +1,11 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 
 import type { AppDb } from "../../db/client.server";
-import { loadInD1Chunks } from "../../db/d1-query-chunks";
 import { currentVotes, userTasteBadges } from "../../db/schema";
 import { currentTasteSignalCondition } from "../members/taste-publication.server";
 import { eligibleVoteCondition } from "../ratings/reviewer-publication.server";
 import {
-  loadGoldenPickContextForPlaces,
+  loadFullGoldenPickContext,
   type GoldenPlaceSummary,
 } from "../ratings/golden-pick.server";
 import {
@@ -20,7 +19,7 @@ import { evaluateAppEligibility } from "./recommendation-eligibility";
 export type RecommendationCandidateContext = {
   candidates: DiscoveryPlace[];
   dislikedPlaceIds: string[];
-  goldenPicks: Awaited<ReturnType<typeof loadGoldenPickContextForPlaces>>["activePicks"];
+  goldenPicks: Awaited<ReturnType<typeof loadFullGoldenPickContext>>["activePicks"];
   goldenSummaries: GoldenPlaceSummary[];
   tasteSignals: RankingTasteSignal[];
   goldenContextStatus: "NOT_REQUESTED" | "AVAILABLE" | "UNAVAILABLE";
@@ -41,19 +40,19 @@ async function loadStoredTasteSignals(db: AppDb, userId?: string | null) {
     .orderBy(desc(userTasteBadges.score));
 }
 
-async function loadDislikedPlaceIds(db: AppDb, userId: string | null | undefined, placeIds: string[]) {
+// 후보 id와 무관하게 사용자의 비추천 전부를 읽는다 — 후보와의 교집합은 어차피 JS에서
+// 구하므로 결과가 동일하고, 쿼리를 후보 왕복을 기다리지 않고 t=0에 발사할 수 있다.
+async function loadDislikedPlaceIds(db: AppDb, userId: string | null | undefined) {
   if (!userId) return [];
 
-  const rows = await loadInD1Chunks(placeIds, (placeIdChunk) => db.select({ placeId: currentVotes.placeId })
+  const rows = await db.select({ placeId: currentVotes.placeId })
     .from(currentVotes)
     .where(and(
       eq(currentVotes.userId, userId),
       eq(currentVotes.value, -1),
-      inArray(currentVotes.placeId, placeIdChunk),
       eligibleVoteCondition(),
-    )), { reservedBindings: 3 });
-  const disliked = new Set(rows.map((row) => row.placeId));
-  return placeIds.filter((placeId) => disliked.has(placeId));
+    ));
+  return rows.map((row) => row.placeId);
 }
 
 function mergeTasteSignals(
@@ -82,17 +81,26 @@ export async function loadRecommendationCandidateContext(db: AppDb, input: {
   now: string;
   goldenContext?: GoldenContextPolicy;
 }): Promise<RecommendationCandidateContext> {
-  const [places, storedTaste] = await Promise.all([
+  const goldenPolicy = input.goldenContext ?? "required";
+  const goldenPromise = goldenPolicy === "omit"
+    ? Promise.resolve(null)
+    : loadFullGoldenPickContext(db, input.now).catch((error) => {
+        if (goldenPolicy === "required") throw error;
+        return null;
+      });
+  const [places, storedTaste, userDislikedIds, goldenContext] = await Promise.all([
     listRecommendationCandidates(db, {
       bbox: input.bbox,
       categorySlug: input.categorySlug,
       limit: 500,
     }),
     loadStoredTasteSignals(db, input.userId),
+    loadDislikedPlaceIds(db, input.userId),
+    goldenPromise,
   ]);
   const placeIds = places.map((place) => place.id);
-  const dislikedPlaceIds = await loadDislikedPlaceIds(db, input.userId, placeIds);
-  const disliked = new Set(dislikedPlaceIds);
+  const disliked = new Set(userDislikedIds);
+  const dislikedPlaceIds = placeIds.filter((placeId) => disliked.has(placeId));
   const candidates = places.filter((place) => evaluateAppEligibility({
     // 이 공통 후보 계층은 기존 계약대로 현재 비추천 장소만 제외한다.
     // 홈 품질 하한은 home-curation의 모드별 랭킹 단계에서 별도로 적용한다.
@@ -100,15 +108,6 @@ export async function loadRecommendationCandidateContext(db: AppDb, input: {
     visibleScore: 100,
     currentlyDisliked: disliked.has(place.id),
   }).decision === "ALLOW");
-  const goldenPolicy = input.goldenContext ?? "required";
-  let goldenContext: Awaited<ReturnType<typeof loadGoldenPickContextForPlaces>> | null = null;
-  if (goldenPolicy !== "omit") {
-    try {
-      goldenContext = await loadGoldenPickContextForPlaces(db, candidates.map((place) => place.id), input.now);
-    } catch (error) {
-      if (goldenPolicy === "required") throw error;
-    }
-  }
 
   return {
     candidates,

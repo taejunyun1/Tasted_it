@@ -279,6 +279,18 @@ export async function listActiveGoldenPicks(
   );
 }
 
+// 추천 후보 로딩을 직렬 왕복에서 빼기 위해 후보 id와 무관하게 전체 적격 이벤트를 읽는다.
+// 소비자는 어차피 placeId 기준 조인/조회만 하므로 상위집합을 읽어도 결과가 동일하고,
+// 이벤트 테이블은 리뷰어 할당량 제약으로 작게 유지된다.
+export async function loadFullGoldenPickContext(db: AppDb, now: string) {
+  const events = await db
+    .select()
+    .from(goldenPickEvents)
+    .where(eligibleGoldenCondition())
+    .orderBy(asc(goldenPickEvents.effectiveAt), asc(goldenPickEvents.id));
+  return summarizeGoldenPickEvents(events, now);
+}
+
 export async function withdrawGoldenPick(
   db: AppDb,
   input: {

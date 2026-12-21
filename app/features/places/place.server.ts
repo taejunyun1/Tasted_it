@@ -16,7 +16,7 @@ import {
   placeSlugRedirects,
   places,
 } from "../../db/schema";
-import { attachLatestNonStaleRatingSnapshots } from "../ratings/recompute.server";
+import { applyRatingSnapshotData, attachLatestNonStaleRatingSnapshots, loadRatingSnapshotData } from "../ratings/recompute.server";
 import { eligibleVoteCondition } from "../ratings/reviewer-publication.server";
 import type {
   AdminPlaceSummary,
@@ -237,6 +237,7 @@ async function selectPublicPlaces(
     recommendationOrder?: boolean;
     offset?: number;
     includeTempCatalog?: boolean;
+    withRatingSnapshots?: boolean;
   } = {},
 ): Promise<PlaceDetail[]> {
   const conditions = [publicConditions(filters, slug)];
@@ -300,12 +301,13 @@ async function selectPublicPlaces(
     reviewerPositive: 0,
     reviewerNegative: 0,
   }));
-  const [voteCounts, tempRows] = await Promise.all([
+  const [voteCounts, tempRows, snapshotData] = await Promise.all([
     loadEligibleVoteCounts(db, rows.map((row) => row.id)),
     filters.tempOnly || options.includeTempCatalog ? attachTempCatalog(db, details) : Promise.resolve(details),
+    options.withRatingSnapshots ? loadRatingSnapshotData(db, rows.map((row) => row.id)) : Promise.resolve(null),
   ]);
 
-  return tempRows.map((row) => {
+  const withVotes = tempRows.map((row) => {
     const votes = voteCounts.get(row.id);
     const cardImageUrl = row.heroImageUrl ?? row.visualImageUrl ?? null;
     return {
@@ -319,16 +321,14 @@ async function selectPublicPlaces(
       reviewerNegative: votes?.reviewerNegative ?? 0,
     };
   });
+  return snapshotData ? applyRatingSnapshotData(withVotes, snapshotData) : withVotes;
 }
 
 export async function listPlaces(
   db: AppDb,
   filters: PlaceFilters = {},
 ): Promise<PlaceSummary[]> {
-  return attachLatestNonStaleRatingSnapshots(
-    db,
-    await selectPublicPlaces(db, filters),
-  );
+  return selectPublicPlaces(db, filters, undefined, { withRatingSnapshots: true });
 }
 
 export async function getPublicPlacePage(db: AppDb, filters: Omit<PlaceFilters, "limit">, page = 1) {
@@ -341,11 +341,11 @@ export async function getPublicPlacePage(db: AppDb, filters: Omit<PlaceFilters, 
       .innerJoin(placeCategories, eq(placeCategories.placeId, places.id))
       .innerJoin(categories, eq(categories.id, placeCategories.categoryId))
       .where(publicConditions(filters)),
-    selectPublicPlaces(db, { ...filters, limit: PUBLIC_PLACE_PAGE_SIZE }, undefined, { offset: (page - 1) * PUBLIC_PLACE_PAGE_SIZE }),
+    selectPublicPlaces(db, { ...filters, limit: PUBLIC_PLACE_PAGE_SIZE }, undefined, { offset: (page - 1) * PUBLIC_PLACE_PAGE_SIZE, withRatingSnapshots: true }),
   ]);
   const total = Number(countResult[0]?.total ?? 0);
   const totalPages = Math.max(1, Math.ceil(total / PUBLIC_PLACE_PAGE_SIZE));
-  const rows = page > totalPages ? [] : await attachLatestNonStaleRatingSnapshots(db, placeRows);
+  const rows = page > totalPages ? [] : placeRows;
   const start = rows.length ? (page - 1) * PUBLIC_PLACE_PAGE_SIZE + 1 : 0;
   return {
     places: rows, total, page, pageSize: PUBLIC_PLACE_PAGE_SIZE, totalPages,
@@ -357,18 +357,16 @@ export async function listRecommendationCandidates(
   db: AppDb,
   filters: PlaceFilters = {},
 ): Promise<PlaceSummary[]> {
-  return attachLatestNonStaleRatingSnapshots(
+  return selectPublicPlaces(
     db,
-    await selectPublicPlaces(
-      db,
-      { ...filters, excludeTempCatalog: true, limit: Math.min(filters.limit ?? 500, 500) },
-      undefined,
-      {
-        maxLimit: 500,
-        recommendationCandidates: true,
-        recommendationOrder: true,
-      },
-    ),
+    { ...filters, excludeTempCatalog: true, limit: Math.min(filters.limit ?? 500, 500) },
+    undefined,
+    {
+      maxLimit: 500,
+      recommendationCandidates: true,
+      recommendationOrder: true,
+      withRatingSnapshots: true,
+    },
   );
 }
 
