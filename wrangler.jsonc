@@ -69,12 +69,10 @@
 	"compatibility_flags": [
 		"nodejs_compat",
 		"global_fetch_strictly_public"
-	]
-	/**
-	 * Smart Placement
-	 * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement
-	 */
-	// "placement": {  "mode": "smart" }
+	],
+	// D1 왕복 지배 구간(HKG/NRT 실행, wall-cpu 갭 400-860ms 측정) 해소용.
+	// 읽기 복제 도입 시 자동으로 무력화되어 사용자 근접 실행으로 복귀한다.
+	"placement": { "mode": "smart" }
 	/**
 	 * Bindings
 	 * Bindings allow your Worker to interact with resources on the Cloudflare Developer Platform, including
