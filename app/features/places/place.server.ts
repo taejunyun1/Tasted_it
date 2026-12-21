@@ -333,17 +333,19 @@ export async function listPlaces(
 
 export async function getPublicPlacePage(db: AppDb, filters: Omit<PlaceFilters, "limit">, page = 1) {
   if (!Number.isSafeInteger(page) || page < 1) throw new Error("PUBLIC_PLACE_PAGE_INVALID");
-  const [count] = await db.select({ total: sql<number>`count(distinct ${places.id})` })
-    .from(places)
-    .innerJoin(placeCategories, eq(placeCategories.placeId, places.id))
-    .innerJoin(categories, eq(categories.id, placeCategories.categoryId))
-    .where(publicConditions(filters));
-  const total = Number(count?.total ?? 0);
+  // count와 rows는 서로 의존하지 않는다 — D1 왕복 한 회를 없애기 위해 병렬로 발사하고,
+  // 드문 범위 초과 페이지의 rows 1회 낭비를 감수한다.
+  const [countResult, placeRows] = await Promise.all([
+    db.select({ total: sql<number>`count(distinct ${places.id})` })
+      .from(places)
+      .innerJoin(placeCategories, eq(placeCategories.placeId, places.id))
+      .innerJoin(categories, eq(categories.id, placeCategories.categoryId))
+      .where(publicConditions(filters)),
+    selectPublicPlaces(db, { ...filters, limit: PUBLIC_PLACE_PAGE_SIZE }, undefined, { offset: (page - 1) * PUBLIC_PLACE_PAGE_SIZE }),
+  ]);
+  const total = Number(countResult[0]?.total ?? 0);
   const totalPages = Math.max(1, Math.ceil(total / PUBLIC_PLACE_PAGE_SIZE));
-  const rows = page > totalPages ? [] : await attachLatestNonStaleRatingSnapshots(
-    db,
-    await selectPublicPlaces(db, { ...filters, limit: PUBLIC_PLACE_PAGE_SIZE }, undefined, { offset: (page - 1) * PUBLIC_PLACE_PAGE_SIZE }),
-  );
+  const rows = page > totalPages ? [] : await attachLatestNonStaleRatingSnapshots(db, placeRows);
   const start = rows.length ? (page - 1) * PUBLIC_PLACE_PAGE_SIZE + 1 : 0;
   return {
     places: rows, total, page, pageSize: PUBLIC_PLACE_PAGE_SIZE, totalPages,
