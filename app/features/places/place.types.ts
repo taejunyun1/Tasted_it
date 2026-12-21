@@ -37,6 +37,7 @@ export interface PlaceSummary {
   longitude: number;
   heroImageUrl: string | null;
   visualImageUrl?: string | null;
+  imageObjectPosition?: string | null;
   searchText?: string;
   primaryCategory: { slug: string; name: string; emoji: string };
   positive: number;
