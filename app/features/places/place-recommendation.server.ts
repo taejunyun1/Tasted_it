@@ -57,6 +57,8 @@ export async function getPlaceRecommendationPage(db: AppDb, input: {
   });
   const golden = rankGoldenRelay({ places: goldenCandidates, center: input.center, tasteSignals, limit });
   const goldenIds = new Set(golden.map((place) => place.id));
+  // Golden overlap is filtered only after ranking, so trusted is over-fetched
+  // to leave enough survivors to fill the section.
   const trustedAll = rankTrustedPlaces({ places: candidates, limit: Math.max(limit * 3, limit) });
   const trusted = withFallback(trustedAll.filter((place) => !goldenIds.has(place.id)), trustedAll, limit);
   const reserved = new Set([...goldenIds, ...trusted.map((place) => place.id)]);
