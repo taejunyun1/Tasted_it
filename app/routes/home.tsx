@@ -22,6 +22,7 @@ import { PlaceDetailSheet } from "../components/places/PlaceDetailSheet";
 import { safePlaceDetailSearchPath, type OpenPlaceDetail } from "../components/places/PlaceCard";
 import { PlaceSearchError } from "../components/places/PlaceSearchError";
 import { createCatalogReadDb, createDb } from "../db/client.server";
+import { logLoaderTiming, timedBranch } from "../features/operations/loader-timing.server";
 import { getOptionalUser } from "../features/auth/session.server";
 import {
   parseHomeCurationState,
@@ -104,11 +105,14 @@ export async function loader({ request }: Route.LoaderArgs) {
   if (homeState.view === "browse") {
     if (page === null) throw new Response("검색 페이지 번호를 확인해 주세요.", { status: 400, statusText: "INVALID_PAGE" });
     const catalogDb = createCatalogReadDb(env.DB, { replicationEnabled: env.D1_CATALOG_REPLICA_ENABLED });
+    const timings: Record<string, number> = {};
+    const loaderStarted = Date.now();
     const [{ places, ...pagination }, groups, placeCounts] = await Promise.all([
-      getPublicPlacePage(catalogDb, filters, page),
-      listPublicCategoryGroups(catalogDb, { query: filters.query, bbox: filters.bbox, tempOnly: filters.tempOnly, excludeTempCatalog: filters.excludeTempCatalog }),
-      filters.tempOnly ? null : getPublicPlaceCounts(catalogDb, filters),
+      timedBranch(timings, "placePage", getPublicPlacePage(catalogDb, filters, page)),
+      timedBranch(timings, "categoryGroups", listPublicCategoryGroups(catalogDb, { query: filters.query, bbox: filters.bbox, tempOnly: filters.tempOnly, excludeTempCatalog: filters.excludeTempCatalog })),
+      timedBranch(timings, "placeCounts", filters.tempOnly ? Promise.resolve(null) : getPublicPlaceCounts(catalogDb, filters)),
     ]);
+    logLoaderTiming("/", timings, Date.now() - loaderStarted, { view: "browse", anonymous: !user });
     return { ...common, view: "browse" as const, places, groups, placeCounts, pagination, tempOnly: filters.tempOnly, excludeTempCatalog: filters.excludeTempCatalog, curation: null };
   }
 
@@ -116,6 +120,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const guest = !user && env.ONBOARDING_ENABLED === "true"
     ? await getGuestOnboardingFromRequest(db, request, now)
     : null;
+  const curationStarted = Date.now();
   const curation = await getHomeCurationPage(db, {
     userId: user?.id,
     tasteBadgeIds: guest ? [...guest.foodBadgeIds, ...guest.styleBadgeIds] : [],
@@ -128,6 +133,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     now,
     locationSource: homeState.locationSource,
   });
+  logLoaderTiming("/", { curation: Date.now() - curationStarted }, Date.now() - curationStarted, { view: "curated", anonymous: !user });
   return {
     ...common,
     view: "curated" as const,
