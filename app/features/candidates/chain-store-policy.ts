@@ -59,7 +59,7 @@ function matchDefinitions(
         chainName: definition.name,
         matchedTerm: definition.name,
         matchMethod: allowlist ? "ALLOWLIST_EXACT" : "BRAND_EXACT",
-        confidence: allowlist ? 1 : 1,
+        confidence: 1,
       };
     }
 
