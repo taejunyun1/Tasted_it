@@ -127,6 +127,106 @@ async function upsertVerification(db: AppDb, input: {
     .onConflictDoUpdate({ target: naverLocalCategoryVerifications.businessLicenseId, set: values });
 }
 
+type VerificationRunContext = {
+  categoryRows: Awaited<ReturnType<typeof listPendingWork>>["categoryRows"];
+  terminalCategoryIds: ReturnType<typeof getTerminalCategoryIds>;
+  terminalSlugs: Set<string>;
+  categoryBySlug: Map<string, Awaited<ReturnType<typeof listPendingWork>>["categoryRows"][number]>;
+  usedByRegion: Record<RegionCode, number>;
+  extraCalls: Record<RegionCode, number>;
+  runId: string;
+};
+
+type VerificationCounters = {
+  scanned: number;
+  verified: number;
+  automatic: number;
+  manual: number;
+  failed: number;
+  apiCalls: number;
+};
+
+async function loadVerificationRunContext(
+  db: AppDb,
+  categoryRows: Awaited<ReturnType<typeof listPendingWork>>["categoryRows"],
+  now: string,
+  runId: string,
+): Promise<VerificationRunContext> {
+  const terminalCategoryIds = getTerminalCategoryIds(categoryRows);
+  const terminalSlugs = new Set(categoryRows.filter((category) => terminalCategoryIds.has(category.id)).map((category) => category.slug));
+  const categoryBySlug = new Map(categoryRows.map((category) => [category.slug, category]));
+  const usedByRegion = Object.fromEntries(await Promise.all(ACTIVE_REGION_CODES.map(async (code) =>
+    [code, await getNaverLocalSearchApiCallsToday(db, now, code)] as const))) as Record<RegionCode, number>;
+  const extraCalls: Record<RegionCode, number> = { GWANGJU: 0, JEONNAM: 0 };
+  return { categoryRows, terminalCategoryIds, terminalSlugs, categoryBySlug, usedByRegion, extraCalls, runId };
+}
+
+async function verifyCandidateRow(
+  db: AppDb,
+  row: Awaited<ReturnType<typeof listPendingWork>>["rows"][number],
+  input: NaverPendingCandidateVerificationInput,
+  context: VerificationRunContext,
+  counters: VerificationCounters,
+): Promise<void> {
+  const { categoryRows, terminalCategoryIds, terminalSlugs, categoryBySlug, usedByRegion, extraCalls, runId } = context;
+  counters.scanned += 1;
+  const inputFingerprint = await pendingVerificationFingerprint(row);
+  const cached = await db.query.naverLocalCategoryVerifications.findFirst({ where: eq(naverLocalCategoryVerifications.businessLicenseId, row.id) });
+  let match: NaverLocalCategoryMatch;
+  let failureCode: string | null = null;
+  let fetchedAt = input.now;
+  if (cached && cached.ruleVersion === NAVER_CATEGORY_RULE_VERSION && cached.status === "VERIFIED" && cached.inputFingerprint === inputFingerprint && cached.expiresAt && cached.expiresAt > input.now) {
+    fetchedAt = cached.queriedAt;
+    const category = cached.mappedCategoryId ? categoryRows.find((item) => item.id === cached.mappedCategoryId) : null;
+    match = {
+      status: "VERIFIED",
+      mappedCategorySlug: category?.slug ?? null,
+      matchScore: cached.matchScore,
+      specificityScore: cached.specificityScore,
+      confidenceScore: cached.confidenceScore,
+      evidenceCodes: JSON.parse(cached.evidenceCodesJson) as NaverLocalCategoryMatch["evidenceCodes"],
+      matchedCategoryPath: cached.matchedCategoryPath,
+    };
+  } else if (!isNaverRegionSearchEnabled(row.regionCode)) {
+    match = { status: "SKIPPED", mappedCategorySlug: null, matchScore: 0, specificityScore: 0, confidenceScore: 0, evidenceCodes: [] };
+    failureCode = "NAVER_LOCAL_SEARCH_DISABLED";
+  } else {
+    if (!input.adapter.accounted) assertNaverRegionQuota({
+      regionCode: row.regionCode,
+      used: usedByRegion[row.regionCode],
+      extraCalls: extraCalls[row.regionCode],
+      dailyLimit: input.dailyLimit,
+    });
+    try {
+      const results = await input.adapter.search({ businessName: row.businessName, address: row.address, regionCode: row.regionCode }, { source: "PENDING_VERIFICATION", runId });
+      if (!input.adapter.accounted) counters.apiCalls += 1;
+      extraCalls[row.regionCode] += 1;
+      match = matchNaverLocalCategory({ ...row, results, terminalSlugs });
+    } catch (error) {
+      if (!input.adapter.accounted) counters.apiCalls += 1;
+      extraCalls[row.regionCode] += 1;
+      if (immediatelyStop(error)) throw error;
+      failureCode = safeFailureCode(error);
+      match = { status: "FAILED", mappedCategorySlug: null, matchScore: 0, specificityScore: 0, confidenceScore: 0, evidenceCodes: [] };
+    }
+  }
+
+  const rule = classifyCandidate({ sourceType: row.sourceType, businessSubtype: row.businessSubtype, businessName: row.businessName, address: row.address });
+  const authority = decideCategoryAuthority({
+    rule,
+    subtypeSlug: getAuthoritativeSubtypeCategorySlug({ sourceType: row.sourceType, businessSubtype: row.businessSubtype, businessName: row.businessName, address: row.address }, rule),
+    nameSlug: getStrongestNameFoodCategorySlug({ sourceType: row.sourceType, businessSubtype: row.businessSubtype, businessName: row.businessName, address: row.address }),
+    naver: match,
+  });
+  const mappedCategory = authority.automatic && authority.naver?.mappedCategorySlug ? categoryBySlug.get(authority.naver.mappedCategorySlug) ?? null : null;
+  await upsertVerification(db, { businessLicenseId: row.id, inputFingerprint, match: authority.naver ?? match, mappedCategoryId: mappedCategory?.id ?? null, failureCode, now: input.now, fetchedAt });
+  if (match.status === "VERIFIED") counters.verified += 1;
+  if (match.status === "FAILED" || match.status === "SKIPPED") counters.failed += 1;
+  else if (authority.automatic && mappedCategory && terminalCategoryIds.has(mappedCategory.id)) counters.automatic += 1;
+  else counters.manual += 1;
+}
+
+
 export async function verifyPendingCandidatesWithNaver(db: AppDb, input: NaverPendingCandidateVerificationInput): Promise<NaverPendingCandidateVerificationResult> {
   const candidateIds = [...new Set(input.candidateIds?.filter(Boolean) ?? [])];
   const limit = validLimit(Math.min(input.limit ?? MAX_BATCH_SIZE, MAX_BATCH_SIZE));
@@ -144,94 +244,30 @@ export async function verifyPendingCandidatesWithNaver(db: AppDb, input: NaverPe
     createdBy: input.actorUserId ?? null,
   });
 
-  let apiCalls = 0;
-  let scanned = 0;
-  let verified = 0;
-  let automatic = 0;
-  let manual = 0;
-  let failed = 0;
-  const extraCalls: Record<RegionCode, number> = { GWANGJU: 0, JEONNAM: 0 };
+  const counters: VerificationCounters = { scanned: 0, verified: 0, automatic: 0, manual: 0, failed: 0, apiCalls: 0 };
   try {
-    const terminalCategoryIds = getTerminalCategoryIds(categoryRows);
-    const terminalSlugs = new Set(categoryRows.filter((category) => terminalCategoryIds.has(category.id)).map((category) => category.slug));
-    const categoryBySlug = new Map(categoryRows.map((category) => [category.slug, category]));
-    const usedByRegion = Object.fromEntries(await Promise.all(ACTIVE_REGION_CODES.map(async (code) =>
-      [code, await getNaverLocalSearchApiCallsToday(db, input.now, code)] as const))) as Record<RegionCode, number>;
+    const context = await loadVerificationRunContext(db, categoryRows, input.now, runId);
 
     for (const row of rows) {
-      scanned += 1;
-      const inputFingerprint = await pendingVerificationFingerprint(row);
-      const cached = await db.query.naverLocalCategoryVerifications.findFirst({ where: eq(naverLocalCategoryVerifications.businessLicenseId, row.id) });
-      let match: NaverLocalCategoryMatch;
-      let failureCode: string | null = null;
-      let fetchedAt = input.now;
-      if (cached && cached.ruleVersion === NAVER_CATEGORY_RULE_VERSION && cached.status === "VERIFIED" && cached.inputFingerprint === inputFingerprint && cached.expiresAt && cached.expiresAt > input.now) {
-        fetchedAt = cached.queriedAt;
-        const category = cached.mappedCategoryId ? categoryRows.find((item) => item.id === cached.mappedCategoryId) : null;
-        match = {
-          status: "VERIFIED",
-          mappedCategorySlug: category?.slug ?? null,
-          matchScore: cached.matchScore,
-          specificityScore: cached.specificityScore,
-          confidenceScore: cached.confidenceScore,
-          evidenceCodes: JSON.parse(cached.evidenceCodesJson) as NaverLocalCategoryMatch["evidenceCodes"],
-          matchedCategoryPath: cached.matchedCategoryPath,
-        };
-      } else if (!isNaverRegionSearchEnabled(row.regionCode)) {
-        match = { status: "SKIPPED", mappedCategorySlug: null, matchScore: 0, specificityScore: 0, confidenceScore: 0, evidenceCodes: [] };
-        failureCode = "NAVER_LOCAL_SEARCH_DISABLED";
-      } else {
-        if (!input.adapter.accounted) assertNaverRegionQuota({
-          regionCode: row.regionCode,
-          used: usedByRegion[row.regionCode],
-          extraCalls: extraCalls[row.regionCode],
-          dailyLimit: input.dailyLimit,
-        });
-        try {
-          const results = await input.adapter.search({ businessName: row.businessName, address: row.address, regionCode: row.regionCode }, { source: "PENDING_VERIFICATION", runId });
-          if (!input.adapter.accounted) apiCalls += 1;
-          extraCalls[row.regionCode] += 1;
-          match = matchNaverLocalCategory({ ...row, results, terminalSlugs });
-        } catch (error) {
-          if (!input.adapter.accounted) apiCalls += 1;
-          extraCalls[row.regionCode] += 1;
-          if (immediatelyStop(error)) throw error;
-          failureCode = safeFailureCode(error);
-          match = { status: "FAILED", mappedCategorySlug: null, matchScore: 0, specificityScore: 0, confidenceScore: 0, evidenceCodes: [] };
-        }
-      }
-
-      const rule = classifyCandidate({ sourceType: row.sourceType, businessSubtype: row.businessSubtype, businessName: row.businessName, address: row.address });
-      const authority = decideCategoryAuthority({
-        rule,
-        subtypeSlug: getAuthoritativeSubtypeCategorySlug({ sourceType: row.sourceType, businessSubtype: row.businessSubtype, businessName: row.businessName, address: row.address }, rule),
-        nameSlug: getStrongestNameFoodCategorySlug({ sourceType: row.sourceType, businessSubtype: row.businessSubtype, businessName: row.businessName, address: row.address }),
-        naver: match,
-      });
-      const mappedCategory = authority.automatic && authority.naver?.mappedCategorySlug ? categoryBySlug.get(authority.naver.mappedCategorySlug) ?? null : null;
-      await upsertVerification(db, { businessLicenseId: row.id, inputFingerprint, match: authority.naver ?? match, mappedCategoryId: mappedCategory?.id ?? null, failureCode, now: input.now, fetchedAt });
-      if (match.status === "VERIFIED") verified += 1;
-      if (match.status === "FAILED" || match.status === "SKIPPED") failed += 1;
-      else if (authority.automatic && mappedCategory && terminalCategoryIds.has(mappedCategory.id)) automatic += 1;
-      else manual += 1;
+      await verifyCandidateRow(db, row, input, context, counters);
     }
 
-    if (input.adapter.accounted) apiCalls = await countNaverDispatches(db.$client, runId);
-    const result = { runId, scanned, verified, automatic, manual, failed, apiCalls };
+    if (input.adapter.accounted) counters.apiCalls = await countNaverDispatches(db.$client, runId);
+    const result = { runId, ...counters };
     await db.update(naverLocalCategoryRuns).set({
       status: "COMPLETED",
-      scannedCount: scanned,
-      verifiedCount: verified,
-      changeCount: automatic,
-      conflictCount: manual,
-      failedCount: failed,
-      apiCallCount: apiCalls,
+      scannedCount: counters.scanned,
+      verifiedCount: counters.verified,
+      changeCount: counters.automatic,
+      conflictCount: counters.manual,
+      failedCount: counters.failed,
+      apiCallCount: counters.apiCalls,
       finishedAt: input.now,
     }).where(eq(naverLocalCategoryRuns.id, runId));
     return result;
   } catch (error) {
-    if (input.adapter.accounted) apiCalls = await countNaverDispatches(db.$client, runId);
-    await db.update(naverLocalCategoryRuns).set({ status: "FAILED", apiCallCount: apiCalls, finishedAt: input.now, errorCode: safeFailureCode(error) }).where(eq(naverLocalCategoryRuns.id, runId));
+    if (input.adapter.accounted) counters.apiCalls = await countNaverDispatches(db.$client, runId);
+    await db.update(naverLocalCategoryRuns).set({ status: "FAILED", apiCallCount: counters.apiCalls, finishedAt: input.now, errorCode: safeFailureCode(error) }).where(eq(naverLocalCategoryRuns.id, runId));
     throw error;
   }
 }
