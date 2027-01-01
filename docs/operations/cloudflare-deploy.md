@@ -22,7 +22,7 @@ ORDER BY created_at DESC LIMIT 4;
 | 계정 | `7543330c65069ee2df1b7b353fb0201c` |
 | Worker | `retaste-beta` |
 | D1 | `retaste-production` (`5181489d-83a7-4f78-9384-db096cadaa2d`) |
-| 라이브 URL | `https://retaste-beta.retaste-beta.workers.dev` |
+| 라이브 URL | `https://retaste.dev` (`wrangler.jsonc`의 `APP_BASE_URL`) |
 
 쓰지 않는 대상: 가정 계정 `a58fbe3a0082c49f571d69d08c1227ab`, 개인 계정 `f43d6ae07d0d75a6d9ca80befae153eb`. 배포 전 `CLOUDFLARE_ACCOUNT_ID`를 위 운영 계정으로 두고 `wrangler whoami`에서 그 계정만 보이는지 확인한다. 개인 계정이 유일한/기본 계정이면 중단한다. 기존 D1를 다시 만들지 않는다.
 
@@ -48,7 +48,7 @@ ORDER BY created_at DESC LIMIT 4;
 
 - 단위·D1 통합·E2E·타입·빌드 통과
 - 실제 장소 최종 검수와 개인정보 처리방침 출시 차단 항목 해소
-- 운영자 연락처, `ADMIN_EMAIL`, 강한 `SESSION_SECRET` 확정
+- 운영자 연락처, `ADMIN_EMAIL` 확정
 - 기존 D1 export와 현재 Worker version 기록
 
 ## 최소 권한 로그인
@@ -66,13 +66,12 @@ ORDER BY created_at DESC LIMIT 4;
 최초 환경에만 아래를 **대화형**으로 넣는다. 값은 저장소, 셸 기록, 문서, PR에 남기지 않는다. 이후 배포에서는 대시보드에서 **존재 여부만** 확인한다.
 
 ```bash
-pnpm exec wrangler secret put SESSION_SECRET
 pnpm exec wrangler secret put ADMIN_EMAIL
 ```
 
-온디맨드 RSI(`GET /internal/rsi-self-check`)를 쓰려면 같은 방식으로 `RSI_CHECK_TOKEN` 존재만 확인한다. 값은 남기지 않는다. 토큰이 없으면 스케줄 RSI만 동작한다. kill switch는 `wrangler.jsonc`의 `RSI_CLOUDFLARE_ENABLED`다. 스케줄 주기는 `47 */6 * * *`이며 maintenance `17 18 * * *`와 분리한다.
+지도, 지역검색, 공공데이터, 메일, 소셜 로그인에 필요한 나머지 비밀값은 [`README.md`](../../README.md)의 환경 변수 표에서 관리 방식이 `secret`인 항목을 따른다.
 
-`SESSION_SECRET`은 강한 무작위 값이어야 한다. 문서 예시 문자열을 복사해 넣지 않는다.
+온디맨드 RSI(`GET /internal/rsi-self-check`)를 쓰려면 같은 방식으로 `RSI_CHECK_TOKEN` 존재만 확인한다. 값은 남기지 않는다. 토큰이 없으면 스케줄 RSI만 동작한다. kill switch는 `wrangler.jsonc`의 `RSI_CLOUDFLARE_ENABLED`다. 스케줄 주기는 `47 */6 * * *`이며 maintenance `17 18 * * *`와 분리한다.
 
 ## 배포와 데이터
 

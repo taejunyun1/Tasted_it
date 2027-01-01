@@ -11,7 +11,7 @@
 | 지도 client ID | `NAVER_MAPS_CLIENT_ID` secret. 브라우저에는 Dynamic Map용 공개 client ID만 전달한다. |
 | 기능 kill switch | `NAVER_PLACE_GEOCODING_ENABLED`. 안전 기본값은 `false`이며, 이번 운영 배포는 `true`로 활성화한다. 값이 `true`일 때만 주소 검색과 지도 확정을 표시한다. |
 | 비용·쿼터 책임 | 서비스 운영자(taejun-yun). NAVER Cloud Console의 해당 애플리케이션 Geocoding 일일 쿼터와 과금 한도를 확인한다. |
-| 허용 URL | 로컬 `http://localhost:5173`, 운영 `https://retaste-beta.retaste-beta.workers.dev`를 NAVER Cloud Web 서비스 URL에 등록한다. |
+| 허용 URL | 로컬 `http://localhost:5173`, 운영 `https://retaste.dev`를 NAVER Cloud Web 서비스 URL에 등록한다. |
 
 기능을 켜기 전에는 NAVER Cloud Console에서 Dynamic Map과 Geocoding 사용 설정이 모두 활성인지 확인한다. 이번 PR 병합과 운영 배포는 `NAVER_PLACE_GEOCODING_ENABLED=true`를 함께 적용한다. 배포 직후 QA 계정으로 한 번의 주소 검색·핀 확정·관리자 승인을 확인한다.
 
