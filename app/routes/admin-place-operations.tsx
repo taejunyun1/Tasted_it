@@ -37,6 +37,7 @@ import {
   handleRecallOrRestoreRecall,
   handleResolveLiveness,
   handleResolveReviewDuplicates,
+  handleRestoreExcludedReviewItems,
   handleSweepConfidentReviewStage,
   handleTransitionCorrection,
   handleTransitionSuggestion,
@@ -131,7 +132,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       : Promise.resolve({ rows: [], pagination: { page: 1, pageSize: 25, total: 0, totalPages: 1 } }),
   ]);
   const terminalCategoryIds = getTerminalCategoryIds(categoryRows);
-  const duplicateCandidates = query.step === 4
+  const duplicateCandidates = query.step === 4 && query.status !== "excluded"
     ? await listReviewDuplicateCandidates(db, page.rows.map((row) => row.workItemId))
     : [];
   return data({
@@ -224,6 +225,7 @@ export async function action({ request }: Route.ActionArgs): Promise<PlaceOperat
     if (intent === "geocode-missing-coords") return await handleGeocodeMissingCoords(reviewCtx);
     if (intent === "apply-category-fallback") return await handleApplyCategoryFallback(reviewCtx);
     if (intent === "hold-review-items" || intent === "exclude-review-items") return await handleHoldOrExcludeReviewItems(reviewCtx);
+    if (intent === "restore-excluded-review-items") return await handleRestoreExcludedReviewItems(reviewCtx);
     return reviewActionError("INVALID_INTENT");
   } catch (error) {
     return intent === "publish-review-items" ? placeOperationFailure(error) : reviewCaughtError(error);

@@ -1,8 +1,9 @@
-import { and, asc, eq, inArray, isNotNull, isNull, like, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import type { AppDb } from "../../db/client.server";
 import {
+  businessLicenseExclusions,
   businessLicenses,
   categories,
   naverLocalCategoryVerifications,
@@ -12,6 +13,7 @@ import {
   placeReviewWorkItems,
 } from "../../db/schema";
 import { addressLikePatterns, regionFromAddress, type RegionCode } from "../regions/region-pack";
+import { reviewErrorCatalog } from "./place-review-errors";
 import { naverNeedsConfirmation } from "./place-review-pipeline";
 import type { PlaceReviewQuery, ReviewStepNumber } from "./place-review-pagination";
 import { reviewDiningContextFromRows } from "./local-dining-review.server";
@@ -45,6 +47,17 @@ export type PlaceReviewQueueRow = {
   diningReasons?: string[];
   businessSubtype?: string | null;
   naverCategoryPath?: string | null;
+  exclusion?: { note: string | null; at: string | null };
+};
+
+const exclusionCategoryLabels: Record<typeof businessLicenseExclusions.$inferSelect["exclusionCategory"], string> = {
+  CHAIN_STORE: "체인점",
+  ADULT_ENTERTAINMENT: "유흥업종",
+  BUSINESS_TYPE: "업종 제외",
+  NOT_RESTAURANT: "음식점 아님",
+  BAD_OR_DUPLICATE_DATA: "중복·잘못된 데이터",
+  POLICY: "운영 정책 제외",
+  OTHER: "기타",
 };
 
 function categoryEvidence(status: string | null, mappedCategoryId: string | null, evidenceCodesJson: string | null) {
@@ -69,8 +82,19 @@ function reviewStageForStep(step: ReviewStepNumber) {
   return stageByStep[step];
 }
 
+/** Excluded items that nothing has replaced, and older candidates whose exclusion still blocks an active item. */
+const excludedCondition = sql`(
+  (${placeReviewWorkItems.status} = 'EXCLUDED' and ${placeReviewWorkItems.id} in (
+    select id from (select id, row_number() over (partition by business_license_id, place_id order by created_at desc, id desc) as recency
+      from place_review_work_items) where recency = 1))
+  or (${placeReviewWorkItems.status} = 'ACTIVE' and exists (
+    select 1 from ${businessLicenseExclusions}
+    where ${businessLicenseExclusions.businessLicenseId} = ${placeReviewWorkItems.businessLicenseId} and ${businessLicenseExclusions.status} = 'ACTIVE'))
+)`;
+
 function reviewConditions(query: PlaceReviewQuery): SQL[] {
-  const conditions: SQL[] = [eq(placeReviewWorkItems.stage, reviewStageForStep(query.step))];
+  // A restored item starts at the first stage wherever it was excluded, so excluded items are one list.
+  const conditions: SQL[] = [query.status === "excluded" ? excludedCondition : eq(placeReviewWorkItems.stage, reviewStageForStep(query.step))];
   if (query.status === "pending" || query.status === "ready") conditions.push(eq(placeReviewWorkItems.status, "ACTIVE"));
   if (query.status === "hold") conditions.push(eq(placeReviewWorkItems.status, "ON_HOLD"));
   if (query.status === "attention") {
@@ -137,11 +161,16 @@ async function queryWorkItemPageIds(
     .leftJoin(naverLocalCategoryVerifications, eq(naverLocalCategoryVerifications.businessLicenseId, businessLicenses.id))
     .leftJoin(placeLivenessStates, eq(placeLivenessStates.placeId, places.id))
     .where(and(...conditions))
-    .orderBy(
+    .orderBy(...(query.status === "excluded" ? [
+      // What an administrator excluded comes first; automatic exclusions are many and rarely restorable.
+      sql`case when ${placeReviewWorkItems.holdCode} like 'AUTO%' then 1 else 0 end`,
+      desc(placeReviewWorkItems.updatedAt),
+      asc(placeReviewWorkItems.id),
+    ] : [
       sql`case when (${businessLicenses.latitude} is not null and ${businessLicenses.longitude} is not null) or (${places.latitude} is not null and ${places.longitude} is not null) then 0 else 1 end`,
       asc(placeReviewWorkItems.updatedAt),
       asc(placeReviewWorkItems.id),
-    )
+    ]))
     .limit(query.pageSize)
     .offset((page - 1) * query.pageSize);
   return workItemIds;
@@ -151,9 +180,11 @@ async function hydrateWorkItemRows(db: AppDb, workItemIds: Awaited<ReturnType<ty
   const selectedCategories = alias(categories, "place_review_selected_categories");
   const naverMappedCategories = alias(categories, "place_review_naver_mapped_categories");
   const hydrated = await db.select({
-    workItem: { id: placeReviewWorkItems.id, businessLicenseId: placeReviewWorkItems.businessLicenseId, sourceKind: placeReviewWorkItems.sourceKind, stage: placeReviewWorkItems.stage, stageVersion: placeReviewWorkItems.stageVersion, status: placeReviewWorkItems.status, selectedCategoryId: placeReviewWorkItems.selectedCategoryId, holdCode: placeReviewWorkItems.holdCode, manualEvidenceReason: placeReviewWorkItems.manualEvidenceReason, localDiningEvidenceJson: placeReviewWorkItems.localDiningEvidenceJson },
+    workItem: { id: placeReviewWorkItems.id, businessLicenseId: placeReviewWorkItems.businessLicenseId, sourceKind: placeReviewWorkItems.sourceKind, stage: placeReviewWorkItems.stage, stageVersion: placeReviewWorkItems.stageVersion, status: placeReviewWorkItems.status, selectedCategoryId: placeReviewWorkItems.selectedCategoryId, holdCode: placeReviewWorkItems.holdCode, holdNote: placeReviewWorkItems.holdNote, lastTransitionAt: placeReviewWorkItems.lastTransitionAt, manualEvidenceReason: placeReviewWorkItems.manualEvidenceReason, localDiningEvidenceJson: placeReviewWorkItems.localDiningEvidenceJson },
     businessLicense: { businessName: businessLicenses.businessName, roadAddress: businessLicenses.roadAddress, lotAddress: businessLicenses.lotAddress, latitude: businessLicenses.latitude, longitude: businessLicenses.longitude, sourceType: businessLicenses.sourceType, businessSubtype: businessLicenses.businessSubtype, regionCode: businessLicenses.regionCode },
     place: { name: places.name, address: places.address, latitude: places.latitude, longitude: places.longitude, status: places.status },
+    // `at` stays first: Drizzle drops a joined object whose first column is null, and a note is optional.
+    activeExclusion: { at: businessLicenseExclusions.excludedAt, note: businessLicenseExclusions.note, category: businessLicenseExclusions.exclusionCategory },
     candidateNaver: { status: naverLocalCategoryVerifications.status, ruleVersion: naverLocalCategoryVerifications.ruleVersion, expiresAt: naverLocalCategoryVerifications.expiresAt, queriedAt: naverLocalCategoryVerifications.queriedAt, inputFingerprint: naverLocalCategoryVerifications.inputFingerprint, matchedCategoryPath: naverLocalCategoryVerifications.matchedCategoryPath },
     placeNaver: { naverStatus: placeLivenessStates.naverStatus, naverLastCheckedAt: placeLivenessStates.naverLastCheckedAt, naverSubjectKey: placeLivenessStates.naverSubjectKey, naverCategoryPath: placeLivenessStates.naverCategoryPath, naverMappedCategoryId: placeLivenessStates.naverMappedCategoryId },
     candidateNaverStatus: naverLocalCategoryVerifications.status,
@@ -171,6 +202,8 @@ async function hydrateWorkItemRows(db: AppDb, workItemIds: Awaited<ReturnType<ty
     .leftJoin(places, eq(places.id, placeReviewWorkItems.placeId))
     .leftJoin(naverLocalCategoryVerifications, eq(naverLocalCategoryVerifications.businessLicenseId, businessLicenses.id))
     .leftJoin(placeLivenessStates, eq(placeLivenessStates.placeId, places.id))
+    // A literal, not a bound value: a page of 100 ids already uses every parameter D1 allows.
+    .leftJoin(businessLicenseExclusions, and(eq(businessLicenseExclusions.businessLicenseId, businessLicenses.id), sql`${businessLicenseExclusions.status} = 'ACTIVE'`))
     .leftJoin(selectedCategories, eq(selectedCategories.id, placeReviewWorkItems.selectedCategoryId))
     .leftJoin(naverMappedCategories, eq(naverMappedCategories.id, naverLocalCategoryVerifications.mappedCategoryId))
     .leftJoin(placeIntakeReviewLinks, eq(placeIntakeReviewLinks.workItemId, placeReviewWorkItems.id))
@@ -189,7 +222,15 @@ async function shapeReviewQueueRow(row: Awaited<ReturnType<typeof hydrateWorkIte
     : !place?.address || place.latitude == null || place.longitude == null;
   const naverStatus = row.candidateNaverStatus ?? row.placeNaverStatus ?? null;
   const dining = await reviewDiningContextFromRows(workItem, businessLicense, place, row.candidateNaver, row.placeNaver, new Date().toISOString());
-  const blockCodes = [
+  const { activeExclusion } = row;
+  const excluded = workItem.status === "EXCLUDED";
+  const exclusion = excluded
+    ? { note: workItem.holdNote, at: workItem.lastTransitionAt }
+    : activeExclusion && { note: activeExclusion.note || exclusionCategoryLabels[activeExclusion.category], at: activeExclusion.at };
+  // What an item still needs in order to advance says nothing about one that was taken out.
+  // Older exclusions carry codes that have no message any more.
+  const blockCodes = excluded ? [Object.hasOwn(reviewErrorCatalog, workItem.holdCode ?? "") ? workItem.holdCode! : "ACTIVE_EXCLUSION"] : [
+    ...(activeExclusion && workItem.status === "ACTIVE" ? ["ACTIVE_EXCLUSION"] : []),
     ...(sourceMissing ? ["SOURCE_NOT_READY"] : []),
     ...(workItem.holdCode ? [workItem.holdCode] : []),
     ...(naverNeedsConfirmation(naverStatus) && workItem.stage === "NAVER_VERIFICATION" ? ["NAVER_REVIEW_REQUIRED"] : []),
@@ -216,6 +257,7 @@ async function shapeReviewQueueRow(row: Awaited<ReturnType<typeof hydrateWorkIte
     diningReasons: dining.decision.reasons.map((reason) => diningReasonLabels[reason]),
     businessSubtype: businessLicense?.businessSubtype ?? null,
     naverCategoryPath: dining.naverCategory,
+    ...(exclusion ? { exclusion } : {}),
   } satisfies PlaceReviewQueueRow] as const;
 }
 

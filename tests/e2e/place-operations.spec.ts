@@ -121,6 +121,37 @@ test("admin confirms a suggested pin on the map before approving exactly one dra
   await page.goto(`/admin/place-operations?flow=review&q=${encodeURIComponent(name)}`);
   await expect(queueCard).toContainText("확인 완료");
   await page.screenshot({ path: `docs/evidence/2026-09-05-local-dining-${testInfo.project.name}.png`, fullPage: true });
+
+  await queueCard.getByRole("checkbox").check();
+  await page.getByLabel("보류·제외·수동 근거").fill("폐업으로 보임");
+  await page.getByRole("button", { name: "선택 항목 제외" }).click();
+  await expect(queueCard).toHaveCount(0);
+
+  await page.getByLabel("상태").first().selectOption("excluded");
+  await page.getByRole("button", { name: "필터 적용" }).first().click();
+  await expect(queueCard).toContainText("제외 이유: 폐업으로 보임");
+  await expect(page.getByRole("heading", { name: "제외한 항목 되돌리기" })).toBeVisible();
+  await expect(page.getByLabel("상태").last()).toHaveValue("excluded");
+  const search = page.getByLabel("검색").first();
+  await search.fill(name.slice(0, -1));
+  await search.press("Enter");
+  await expect(page.getByLabel("검색").last()).toHaveValue(name.slice(0, -1));
+  await expect(search).toBeFocused();
+  await page.goBack();
+  await expect(search).toHaveValue(name);
+  await expect(page.getByLabel("상태").first()).toHaveValue("excluded");
+  const restore = page.getByRole("button", { name: "선택 항목 검수 대기로 되돌리기" });
+  await expect(restore).toBeDisabled();
+  await queueCard.getByRole("checkbox").check();
+  await page.getByLabel("되돌리는 이유").fill("현장에서 영업 중인 것을 확인해 제외 판단을 되돌립니다.");
+  await restore.click();
+  await expect(page.locator("#place-ops-panel-review").getByText("되돌림 1곳 · 건너뜀 0곳")).toBeVisible();
+  await expect(queueCard).toHaveCount(0);
+
+  await page.getByRole("navigation", { name: "장소 검수 단계" }).getByRole("link", { name: /원천 검수/ }).click();
+  await expect(page.getByLabel("상태").first()).toHaveValue("pending");
+  await expect(search).toHaveValue("");
+  await expect(queueCard).toContainText("영업 재검증");
 });
 
 test("public correction form is accessible before authentication", async ({ page }) => {

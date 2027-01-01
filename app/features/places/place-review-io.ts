@@ -21,6 +21,7 @@ export const reviewIntents = [
   "publish-review-items",
   "hold-review-items",
   "exclude-review-items",
+  "restore-excluded-review-items",
   "sweep-confident-review-stage",
   "geocode-missing-coords",
   "apply-category-fallback",
@@ -40,6 +41,7 @@ export const reviewIntentsByStage: Record<ReviewStage, readonly ReviewIntent[]> 
     "geocode-missing-coords",
     "hold-review-items",
     "exclude-review-items",
+    "restore-excluded-review-items",
   ],
   NAVER_VERIFICATION: [
     "confirm-local-dining",
@@ -51,10 +53,11 @@ export const reviewIntentsByStage: Record<ReviewStage, readonly ReviewIntent[]> 
     "update-review-item-addresses",
     "hold-review-items",
     "exclude-review-items",
+    "restore-excluded-review-items",
   ],
-  CATEGORY_CONFIRMATION: ["confirm-local-dining", "confirm-review-categories", "advance-confident-review-items", "sweep-confident-review-stage", "apply-category-fallback", "hold-review-items", "exclude-review-items"],
-  DUPLICATE_REVIEW: ["confirm-local-dining", "resolve-review-duplicates", "advance-review-items", "advance-confident-review-items", "sweep-confident-review-stage", "hold-review-items", "exclude-review-items"],
-  FINAL_APPROVAL: ["confirm-local-dining", "publish-review-items", "hold-review-items", "exclude-review-items"],
+  CATEGORY_CONFIRMATION: ["confirm-local-dining", "confirm-review-categories", "advance-confident-review-items", "sweep-confident-review-stage", "apply-category-fallback", "hold-review-items", "exclude-review-items", "restore-excluded-review-items"],
+  DUPLICATE_REVIEW: ["confirm-local-dining", "resolve-review-duplicates", "advance-review-items", "advance-confident-review-items", "sweep-confident-review-stage", "hold-review-items", "exclude-review-items", "restore-excluded-review-items"],
+  FINAL_APPROVAL: ["confirm-local-dining", "publish-review-items", "hold-review-items", "exclude-review-items", "restore-excluded-review-items"],
 };
 
 export type ReviewRequestInput = {
@@ -109,6 +112,9 @@ export function checkReviewRequest(input: ReviewRequestInput): ReviewRequestChec
 
   if ((input.intent === "hold-review-items" || input.intent === "exclude-review-items") && !input.reason?.trim()) {
     return { ok: false, code: "REVIEW_REASON_REQUIRED" };
+  }
+  if (input.intent === "restore-excluded-review-items" && !hasManualReviewEvidence(input.reason)) {
+    return { ok: false, code: "RESTORE_REASON_REQUIRED" };
   }
   if (input.intent === "approve-manual-review-evidence" && !hasManualReviewEvidence(input.reason)) {
     return { ok: false, code: "MANUAL_EVIDENCE_REASON_REQUIRED" };

@@ -8,6 +8,7 @@ vi.mock("react-router", async (importOriginal) => ({
   Link: ({ to, children, ...props }: { to: string; children?: ReactNode }) => createElement("a", { href: to, ...props }, children),
   Form: ({ children, ...props }: { children?: ReactNode }) => createElement("form", props, children),
   useNavigation: () => ({ state: "idle" }),
+  useNavigationType: () => "PUSH",
 }));
 
 import AdminPlaces from "../../app/routes/admin-places";

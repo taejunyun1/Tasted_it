@@ -107,17 +107,15 @@ export async function listExcludedCandidates(
     .limit(300);
 }
 
-export async function restoreExcludedCandidate(db: AppDb, input: { candidateId: string; actorUserId: string; now: string }) {
-  const exclusion = await db.query.businessLicenseExclusions.findFirst({ where: and(
-    eq(businessLicenseExclusions.businessLicenseId, input.candidateId),
-    eq(businessLicenseExclusions.status, "ACTIVE"),
-  ) });
-  if (!exclusion) throw new Error("CANDIDATE_EXCLUSION_NOT_ACTIVE");
-  await db.batch([
+/** An overridden exclusion stays overridden when the public data is synced again.
+ * The batch fails when the exclusion is no longer active, so that only one administrator is recorded as lifting it. */
+export function overrideCandidateExclusion(db: AppDb, input: { candidateId: string; actorUserId: string; reason: string; now: string }): BatchItem<"sqlite">[] {
+  return [
     db.update(businessLicenseExclusions).set({ status: "OVERRIDDEN", overriddenBy: input.actorUserId, overriddenAt: input.now, updatedAt: input.now })
       .where(and(eq(businessLicenseExclusions.businessLicenseId, input.candidateId), eq(businessLicenseExclusions.status, "ACTIVE"))),
-    db.insert(adminAuditLogs).values({ id: crypto.randomUUID(), actorUserId: input.actorUserId, action: "RESTORE_CANDIDATE_EXCLUSION", targetType: "BUSINESS_LICENSE", targetId: input.candidateId, beforeState: "EXCLUDED", afterState: "PENDING", createdAt: input.now }),
-  ]);
+    db.run(sql`SELECT json(CASE WHEN changes() = 1 THEN 'true' ELSE 'EXCLUSION_CAS_CONFLICT' END)`),
+    db.insert(adminAuditLogs).values({ id: crypto.randomUUID(), actorUserId: input.actorUserId, action: "RESTORE_CANDIDATE_EXCLUSION", targetType: "BUSINESS_LICENSE", targetId: input.candidateId, beforeState: "EXCLUDED", afterState: JSON.stringify({ status: "PENDING", reason: input.reason }), createdAt: input.now }),
+  ];
 }
 
 export async function excludeCandidates(db: AppDb, input: {

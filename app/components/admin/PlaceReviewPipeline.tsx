@@ -9,6 +9,7 @@ import type { PlaceReviewPage, PlaceReviewStageCounts } from "../../features/pla
 import type { ReviewDuplicateCandidate } from "../../features/places/place-review-duplicates.server";
 import { AdminBlockingOverlay } from "./AdminBlockingOverlay";
 import { PlaceReviewCard } from "./PlaceReviewCard";
+import { PlaceReviewExcludedList } from "./PlaceReviewExcludedList";
 import { PlaceReviewStepNav } from "./PlaceReviewStepNav";
 import { PlaceReviewToolbar } from "./PlaceReviewToolbar";
 import { PlaceReviewSkippedResults, type ReviewSkippedItem } from "./PlaceReviewSkippedResults";
@@ -49,6 +50,7 @@ const overlayCopyByIntent: Record<string, string> = {
   "advance-review-items": "다음 단계로 이동하는 중입니다",
   "hold-review-items": "선택한 항목을 보류하는 중입니다",
   "exclude-review-items": "선택한 항목을 제외하는 중입니다",
+  "restore-excluded-review-items": "선택한 항목을 검수 대기로 되돌리는 중입니다",
   "auto-exclude-non-food-review-items": "방문 식당 제외 대상을 거르는 중입니다",
   "confirm-local-dining": "방문 식사 근거를 저장하는 중입니다",
   "advance-confident-review-items": "근거 있는 항목만 다음 단계로 옮기는 중입니다",
@@ -84,6 +86,7 @@ export function PlaceReviewPipeline({ query, page, counts, categories, duplicate
     return groups;
   }, {}), [duplicateCandidates]);
   const pageKey = `${query.step}:${query.page}:${query.pageSize}:${query.status ?? ""}:${query.region ?? ""}:${query.query}`;
+  const excludedView = query.status === "excluded";
   const selectionLimit = REVIEW_SELECTION_LIMIT;
   const standardBatchDisabled = query.step === 5 ? Boolean(naverBatch) : !selectedIds.length || selectedIds.length > REVIEW_BATCH_MAX || Boolean(naverBatch);
   useEffect(() => setSelectedIds([]), [pageKey]);
@@ -157,7 +160,7 @@ export function PlaceReviewPipeline({ query, page, counts, categories, duplicate
 
   return <section className="place-review-flow">
     <div className="place-review-flow-head">
-      <div><p className="eyebrow">REVIEW PIPELINE / 01—05</p><h2>{query.step === 2 ? "NAVER 근거 확인" : query.step === 5 ? "선택 공개 미리보기" : `${String(query.step).padStart(2, "0")} ${nextAction[query.step]}`}</h2><p>앞 단계 근거를 통과한 항목만 다음 단계로 이동합니다. NAVER 확인만으로는 공개되지 않습니다.</p></div>
+      <div><p className="eyebrow">REVIEW PIPELINE / 01—05</p><h2>{excludedView ? "제외한 항목 되돌리기" : query.step === 2 ? "NAVER 근거 확인" : query.step === 5 ? "선택 공개 미리보기" : `${String(query.step).padStart(2, "0")} ${nextAction[query.step]}`}</h2><p>{excludedView ? "잘못 제외한 항목을 찾아 검수 대기로 되돌립니다. 어느 단계에서 제외했든 이 목록에 모두 나옵니다." : "앞 단계 근거를 통과한 항목만 다음 단계로 이동합니다. NAVER 확인만으로는 공개되지 않습니다."}</p></div>
     </div>
     {message && <p className="admin-notice" role="status">{message}</p>}
     {naverBatchMessage && <p className="admin-notice" role="status">{naverBatchMessage}</p>}
@@ -166,15 +169,15 @@ export function PlaceReviewPipeline({ query, page, counts, categories, duplicate
     <PlaceReviewSkippedResults skipped={naverBatchSkipped} />
     <PlaceReviewStepNav currentStep={query.step} counts={counts} />
     <p className="place-review-confident-copy" role="status">{formatConfidentAdvanceQueueCopy(counts[5])}</p>
-    <div className="place-review-quota">
+    {!excludedView && <div className="place-review-quota">
       <span>오늘 NAVER 요청</span>
       {naverRegionUsage === null
         ? <p role="status">NAVER 사용량을 불러오지 못했습니다.</p>
         : naverRegionUsage.map((row) => <strong key={row.regionCode}>{row.displayName} {row.enabled ? "켜짐" : "꺼짐"} {row.used.toLocaleString()} / {row.budget.toLocaleString()}회</strong>)}
       <p>지역 예산은 팩 필드입니다. 한 지역이 소진돼도 다른 지역은 계속됩니다. {selectionLimit}곳까지 선택할 수 있습니다. NAVER 검증은 최대 {NAVER_REVIEW_RUN_MAX}곳을 한 곳씩 순차 처리합니다. 노매치는 자동으로 넘어가지 않으며 확인필요로 남습니다. 조건부 이동 스위치(`REVIEW_CONFIDENT_ADVANCE_ENABLED`)는 {confidentAdvanceEnabled ? "켜짐" : "꺼짐"}입니다. 꺼져 있으면 근거 버튼은 0곳입니다. NAVER 호출과 공개는 하지 않습니다.</p>
-    </div>
+    </div>}
     <PlaceReviewToolbar query={query} page={page} suggestionPage={suggestionPage} />
-    <Form method="post" className="place-review-batch-form">
+    {excludedView ? <PlaceReviewExcludedList key={pageKey} rows={page.rows} expectedStage={stageByStep[query.step]} /> : <Form method="post" className="place-review-batch-form">
       <input type="hidden" name="expectedStage" value={stageByStep[query.step]} />
       {query.step === 1 && page.rows.map((row) => <input key={`auto:${row.workItemId}`} type="hidden" name="autoWorkItem" value={row.workItemId} />)}
       {query.step !== 5 && selectedIds.map((id) => {
@@ -222,7 +225,7 @@ export function PlaceReviewPipeline({ query, page, counts, categories, duplicate
         {query.step === 2 && !naverBatch && <Link className="secondary" to={buildPlaceReviewNextStepHref(query)}>{nextStep === 3 ? "NAVER 확인 후 카테고리 확정 단계 보기" : "카테고리 확정 단계로 이동"}</Link>}
         {query.step === 3 && <button className="secondary" name="intent" value="apply-category-fallback">카테고리 없는 항목 폴백 배정</button>}
       </div>
-    </Form>
+    </Form>}
     <PlaceReviewToolbar query={query} page={page} suggestionPage={suggestionPage} />
     <AdminBlockingOverlay active={submitting || Boolean(naverBatch)} label={naverBatch ? `NAVER 근거를 순차 확인하는 중입니다 (${naverBatch.nextIndex + 1}/${naverBatch.items.length})` : actionMessage} />
   </section>;

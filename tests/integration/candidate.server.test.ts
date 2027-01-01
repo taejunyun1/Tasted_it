@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 
 import { createDb } from "../../app/db/client.server";
 import { businessLicenseExclusions, placeRevalidationCases, placeReviewWorkItems, places } from "../../app/db/schema";
-import { approveCandidate, excludeCandidates, listExcludedCandidates, listPendingCandidates, restoreExcludedCandidate, upsertBusinessLicense } from "../../app/features/candidates/candidate.server";
+import { approveCandidate, excludeCandidates, listExcludedCandidates, listPendingCandidates, overrideCandidateExclusion, upsertBusinessLicense } from "../../app/features/candidates/candidate.server";
 import type { NormalizedLicense } from "../../app/features/candidates/public-data";
 
 const now = "2026-08-05T10:00:00.000Z";
@@ -14,6 +14,11 @@ const openLicense: NormalizedLicense = {
   lotAddress: null, roadAddress: "광주광역시 동구 예술길 1 (동명동)", phone: null, sourceX: null, sourceY: null,
   latitude: 35.15, longitude: 126.92, regionCode: "GWANGJU", sourceUpdatedAt: now, rawPayload: "{}",
 };
+
+async function override(...args: Parameters<typeof overrideCandidateExclusion>) {
+  const [first, ...rest] = overrideCandidateExclusion(...args);
+  await args[0].batch([first!, ...rest]);
+}
 
 beforeEach(async () => {
   await env.DB.batch([
@@ -124,7 +129,7 @@ describe("candidate review service", () => {
     ]));
   });
 
-  it("moves selected pending candidates to an admin exception and restores them", async () => {
+  it("moves selected pending candidates to an admin exception", async () => {
     const db = createDb(env.DB);
     const first = await upsertBusinessLicense(db, {
       ...openLicense,
@@ -150,9 +155,6 @@ describe("candidate review service", () => {
       expect.objectContaining({ id: first.id, exclusionCategory: "POLICY", note: "지도 운영 정책", excludedBy: "candidate-admin" }),
       expect.objectContaining({ id: second.id, exclusionCategory: "POLICY", note: "지도 운영 정책", excludedBy: "candidate-admin" }),
     ]));
-
-    await restoreExcludedCandidate(db, { candidateId: first.id, actorUserId: "candidate-admin", now });
-    expect((await listPendingCandidates(db)).map((row) => row.id)).toContain(first.id);
   });
 
   it("keeps an admin-restored chain candidate in the pending queue after resync", async () => {
@@ -161,7 +163,7 @@ describe("candidate review service", () => {
     const item = { ...openLicense, sourceManagementNo, businessName: "뚜레쥬르 동명점" };
     const candidate = await upsertBusinessLicense(db, item, now);
 
-    await restoreExcludedCandidate(db, { candidateId: candidate.id, actorUserId: "candidate-admin", now: "2026-08-05T11:00:00.000Z" });
+    await override(db, { candidateId: candidate.id, actorUserId: "candidate-admin", reason: "공식 가맹점이 아닌 동명 식당", now: "2026-08-05T11:00:00.000Z" });
     const resynced = await upsertBusinessLicense(db, item, "2026-08-05T12:00:00.000Z");
 
     expect(resynced.excluded).toBe(false);

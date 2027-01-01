@@ -8,6 +8,7 @@ const sourceLabels: Record<PlaceReviewQueueRow["sourceKind"], string> = {
   CATEGORY_RECALL: "카테고리 회수",
   LIVENESS_RECHECK: "영업 재검증",
 };
+const exclusionDate = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium" });
 const regionLabels = { GWANGJU: "광주", JEONNAM: "전남", JEONBUK: "전북" };
 
 function naverStatusLabel(status: string | null) {
@@ -59,6 +60,7 @@ export function PlaceReviewCard({ row, checked, onToggle, addressEditable = fals
         <div><dt>원천 업태·업종</dt><dd>{row.businessSubtype || "자료 없음"}</dd></div>
         <div><dt>NAVER 업종 근거</dt><dd>{row.naverCategoryPath || "현재 유효한 상세 업종 근거 없음"}</dd></div>
       </dl>
+      {row.exclusion && <p>제외 이유: {row.exclusion.note || "기록 없음"}{row.exclusion.at && ` · ${exclusionDate.format(new Date(row.exclusion.at))}`}</p>}
       {!!row.diningReasons?.length && <p>{row.diningReasons.join(" · ")}</p>}
       {row.blockCodes.length > 0 && <ul className="place-review-blocks">{row.blockCodes.map((code) => <li key={code}>{reviewErrorMessage(code).message}</li>)}</ul>}
     </div>
