@@ -149,7 +149,10 @@ export async function action({ request }: Route.ActionArgs): Promise<PlaceOperat
   const {user:admin,sessionId}=await requireAdminSession(request);
   if(request.method!=="POST") return new Response(null,{status:405,headers:{...PRIVATE,Allow:"POST"}});
   if (!isSameOriginMutation(request)) return data({ ok: false, error: "이 요청은 현재 서비스에서 다시 실행해 주세요." }, { status: 403, headers:PRIVATE });
-  let form:FormData; try {form=await readOperationsForm(request);} catch(error) {if(error instanceof Response)return error;return placeOperationFailure(error);}
+  let form:FormData; try {form=await readOperationsForm(request);} catch(error) {
+    if(!(error instanceof Response)) return placeOperationFailure(error);
+    return error.status===413 ? data({ok:false,error:"한 번에 보낼 내용이 너무 많아 저장하지 않았습니다. 선택을 줄여 다시 실행해 주세요."},{status:413,headers:PRIVATE}) : error;
+  }
   const db = createDb(env.DB);
   const now = new Date().toISOString();
   const confidentAdvanceEnabled = isConfidentAdvanceEnabled(env.REVIEW_CONFIDENT_ADVANCE_ENABLED);

@@ -100,8 +100,8 @@ export async function resolveReviewDuplicates(db: AppDb, input: {
   if (input.resolutions.length > REVIEW_BATCH_MAX * 5) throw new Error("PLACE_REVIEW_DUPLICATE_BATCH_LIMIT_EXCEEDED");
   const accepted: string[] = [];
   const skipped: Array<{ candidatePlaceId: string; code: string }> = [];
-  const byWorkItem = new Map<string, string[]>();
-  for (const resolution of input.resolutions) byWorkItem.set(resolution.workItemId, [...(byWorkItem.get(resolution.workItemId) ?? []), resolution.candidatePlaceId]);
+  const current = await listReviewDuplicateCandidates(db, input.resolutions.map((resolution) => resolution.workItemId));
+  const currentPairs = new Set(current.map((candidate) => `${candidate.workItemId}|${candidate.candidatePlaceId}`));
 
   for (const resolution of input.resolutions) {
     const reason = resolution.reason.trim();
@@ -109,8 +109,7 @@ export async function resolveReviewDuplicates(db: AppDb, input: {
       skipped.push({ candidatePlaceId: resolution.candidatePlaceId, code: "DUPLICATE_REASON_REQUIRED" });
       continue;
     }
-    const current = await listReviewDuplicateCandidates(db, [resolution.workItemId]);
-    if (!current.some((candidate) => candidate.candidatePlaceId === resolution.candidatePlaceId)) {
+    if (!currentPairs.has(`${resolution.workItemId}|${resolution.candidatePlaceId}`)) {
       skipped.push({ candidatePlaceId: resolution.candidatePlaceId, code: "DUPLICATE_CANDIDATE_STALE" });
       continue;
     }

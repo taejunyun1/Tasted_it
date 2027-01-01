@@ -55,6 +55,28 @@ describe("place review duplicate candidates", () => {
     expect(await db.query.placeReviewWorkItems.findFirst({ where: eq(placeReviewWorkItems.id, workItemId) })).toEqual(beforeItem);
   });
 
+  it("checks each decision of a batch against its own item", async () => {
+    const db = createDb(env.DB);
+    const first = await seedDecisionPair(db, "first"), second = await seedDecisionPair(db, "second");
+    const decide = (workItemId: string, candidatePlaceId: string, reason = "합성 일괄 판정 기록입니다.") => ({ workItemId, candidatePlaceId, decision: "DISTINCT" as const, reason });
+
+    expect(await resolveReviewDuplicates(db, {
+      resolutions: [
+        decide(first.workItemId, first.candidatePlaceId),
+        decide(first.workItemId, second.candidatePlaceId),
+        decide(second.workItemId, second.candidatePlaceId, "짧음"),
+        decide(second.workItemId, second.candidatePlaceId),
+      ], actorUserId: first.actorUserId, now,
+    })).toEqual({
+      accepted: [`${first.workItemId}|${first.candidatePlaceId}`, `${second.workItemId}|${second.candidatePlaceId}`],
+      skipped: [
+        { candidatePlaceId: second.candidatePlaceId, code: "DUPLICATE_CANDIDATE_STALE" },
+        { candidatePlaceId: second.candidatePlaceId, code: "DUPLICATE_REASON_REQUIRED" },
+      ],
+    });
+    expect(await db.select().from(placeReviewDuplicateResolutions)).toHaveLength(2);
+  });
+
   it("rejects a no-longer-matching duplicate without recording a decision or audit", async () => {
     const db = createDb(env.DB);
     const { workItemId, candidatePlaceId, actorUserId } = await seedDecisionPair(db, "stale");

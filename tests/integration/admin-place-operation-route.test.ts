@@ -38,6 +38,7 @@ describe("B09 place operation HTTP boundaries",()=>{
     expect(status(await action({request:put} as never))).toBe(405);
     expect(status(await action({request:request(admin.sessionId,"intent=recall","https://elsewhere.test")} as never))).toBe(403);
     for(const body of ["intent=recall&intent=merge",`intent=recall&reason=${"a".repeat(65537)}`]) expect(status(await action({request:request(admin.sessionId,body)} as never))).toBeGreaterThanOrEqual(400);
+    expect(await action({request:request(admin.sessionId,`intent=sweep-confident-review-stage&reason=${"a".repeat(65537)}`)} as never)).toMatchObject({init:{status:413},data:{ok:false,error:expect.stringContaining("선택을 줄여")}});
     expect(await env.DB.prepare("SELECT count(*) n FROM admin_operations").first("n")).toBe(before);
   });
   it("preserves repeated compatibility workItemId fields for legacy multi-item review steps",async()=>{
@@ -119,7 +120,7 @@ describe("B09 place operation HTTP boundaries",()=>{
       env.DB.prepare(`${numbers} INSERT INTO place_review_work_items(id,place_id,source_kind,stage,status,created_at,updated_at)
         SELECT ?1||'-item-'||i,?1||'-subject-'||i,'PLACE_SUGGESTION','DUPLICATE_REVIEW','ACTIVE',?2,?2 FROM n`).bind(key, admin.now),
       env.DB.prepare(`INSERT INTO place_review_duplicate_resolutions(id,work_item_id,candidate_place_id,decision,reason,reviewed_by,reviewed_at,created_at,updated_at)
-        SELECT ?1||i,?1||'-item-'||i,?1||'-same-'||i,'DISTINCT','합성 판정 기록입니다.',?2,?3,?3,?3 FROM (SELECT 1 AS i UNION SELECT 100)`).bind(key, admin.userId, admin.now),
+        SELECT ?1||i,?1||'-item-'||i,?1||'-same-'||i,'DISTINCT','합성 판정 기록입니다.',?2,?3,?3,?3 FROM (SELECT 1 AS i UNION SELECT 99)`).bind(key, admin.userId, admin.now),
     ]);
 
     const page = await loader({ request: request(admin.sessionId, undefined, "https://place.test", `/admin/place-operations?step=4&pageSize=100&q=${key}`) } as never);
@@ -127,7 +128,7 @@ describe("B09 place operation HTTP boundaries",()=>{
     expect(page.data.page.rows).toHaveLength(100);
     const found = page.data.duplicateCandidates.map(({ workItemId, candidatePlaceId, reason, decision }) => [workItemId, candidatePlaceId, reason, decision].join(" "));
     const expected = Array.from({ length: 100 }, (_, index) => index + 1)
-      .map((i) => `${key}-item-${i} ${key}-same-${i} SAME_ADDRESS ${i === 1 || i === 100 ? "DISTINCT" : ""}`);
+      .map((i) => `${key}-item-${i} ${key}-same-${i} SAME_ADDRESS ${i === 1 || i === 99 ? "DISTINCT" : ""}`);
     expect(found.sort()).toEqual([...expected, `${key}-item-100 ${key}-near-100 WITHIN_100_METERS `].sort());
   });
   it("previews without changing publication and returns to the same operation after required reauthentication",async()=>{

@@ -87,6 +87,8 @@ export function PlaceReviewPipeline({ query, page, counts, categories, duplicate
   const selectionLimit = REVIEW_SELECTION_LIMIT;
   const standardBatchDisabled = query.step === 5 ? Boolean(naverBatch) : !selectedIds.length || selectedIds.length > REVIEW_BATCH_MAX || Boolean(naverBatch);
   useEffect(() => setSelectedIds([]), [pageKey]);
+  // 처리되어 목록에서 빠진 항목이 다음 일괄 작업에 함께 제출되지 않게 한다.
+  useEffect(() => setSelectedIds((current) => current.filter((id) => page.rows.some((row) => row.workItemId === id))), [page.rows]);
   useEffect(() => {
     if (!processedWorkItemIds.length) return;
     const processed = new Set(processedWorkItemIds);
