@@ -105,6 +105,31 @@ describe("B09 place operation HTTP boundaries",()=>{
     expect(await env.DB.prepare("SELECT count(*) n FROM admin_audit_logs WHERE target_type='PLACE_SUGGESTION' AND target_id=?")
       .bind(suggestionId).first("n")).toBe(2);
   });
+  it("opens a full 100-item duplicate review page with each item's own candidates and decisions", async () => {
+    const admin = await caller(), key = crypto.randomUUID().replaceAll("-", "");
+    const numbers = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100)";
+    const insertPlaces = (role: string, address: string, latitude: string, from = 1) => env.DB.prepare(`${numbers}
+      INSERT INTO places(id,slug,name,status,address,neighborhood,latitude,longitude,search_text,created_at,updated_at)
+      SELECT ?1||'-${role}-'||i,?1||'-${role}-'||i,'식당'||?1||'번호'||i,'HIDDEN',${address},'동명동',${latitude},126.92,'',?2,?2 FROM n WHERE i>=${from}`).bind(key, admin.now);
+    await env.DB.batch([
+      insertPlaces("subject", "'광주광역시 동구 합성로 '||i", "35.15"),
+      insertPlaces("same", "'광주광역시 동구 합성로 '||i", "35.15"),
+      insertPlaces("far", "'광주광역시 북구 먼길 '||i", "35.25"),
+      insertPlaces("near", "'광주광역시 동구 옆길 '||i", "35.1504", 100),
+      env.DB.prepare(`${numbers} INSERT INTO place_review_work_items(id,place_id,source_kind,stage,status,created_at,updated_at)
+        SELECT ?1||'-item-'||i,?1||'-subject-'||i,'PLACE_SUGGESTION','DUPLICATE_REVIEW','ACTIVE',?2,?2 FROM n`).bind(key, admin.now),
+      env.DB.prepare(`INSERT INTO place_review_duplicate_resolutions(id,work_item_id,candidate_place_id,decision,reason,reviewed_by,reviewed_at,created_at,updated_at)
+        SELECT ?1||i,?1||'-item-'||i,?1||'-same-'||i,'DISTINCT','합성 판정 기록입니다.',?2,?3,?3,?3 FROM (SELECT 1 AS i UNION SELECT 100)`).bind(key, admin.userId, admin.now),
+    ]);
+
+    const page = await loader({ request: request(admin.sessionId, undefined, "https://place.test", `/admin/place-operations?step=4&pageSize=100&q=${key}`) } as never);
+    if (page.data.tab !== "review") throw new Error("missing review tab");
+    expect(page.data.page.rows).toHaveLength(100);
+    const found = page.data.duplicateCandidates.map(({ workItemId, candidatePlaceId, reason, decision }) => [workItemId, candidatePlaceId, reason, decision].join(" "));
+    const expected = Array.from({ length: 100 }, (_, index) => index + 1)
+      .map((i) => `${key}-item-${i} ${key}-same-${i} SAME_ADDRESS ${i === 1 || i === 100 ? "DISTINCT" : ""}`);
+    expect(found.sort()).toEqual([...expected, `${key}-item-100 ${key}-near-100 WITHIN_100_METERS `].sort());
+  });
   it("previews without changing publication and returns to the same operation after required reauthentication",async()=>{
     const admin=await caller(),id=await place(admin.now);
     const prepared=await action({request:request(admin.sessionId,new URLSearchParams({intent:"recall",placeId:id,reason:"합성 공개 회수 검증"}).toString())} as never);
