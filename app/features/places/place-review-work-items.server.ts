@@ -496,7 +496,6 @@ async function applyStoredLeafCategoryPrefetched(
 /** Lazily-built write pair for one state change; the audit runs only when the
  * conditional update changed a row (checked after the batched phase). */
 type SweepWriteOp = {
-  workItemId: string;
   update: BatchItem<"sqlite">;
   audit: BatchItem<"sqlite"> | null;
   advance: boolean;
@@ -622,7 +621,7 @@ async function planWorkItemAdvance(
       // Same write shape as enforceReviewDiningExclusion, deferred into the sweep batch.
       const note = [...dining.decision.reasons.map((reason) => diningReasonLabels[reason]), ...dining.decision.matchedRules].join(" · ");
       ops.push({
-        workItemId: workItem.id, advance: false, resultIndex: flatOps.length,
+        advance: false, resultIndex: flatOps.length,
         update: db.update(placeReviewWorkItems).set({ status: "EXCLUDED", holdCode: "AUTO_LOCAL_DINING_EXCLUSION", holdNote: note,
           stageVersion: current.stageVersion + 1, lastTransitionBy: input.actorUserId, lastTransitionAt: input.now, updatedAt: input.now })
           .where(and(eq(placeReviewWorkItems.id, current.id), eq(placeReviewWorkItems.status, "ACTIVE"), eq(placeReviewWorkItems.stageVersion, current.stageVersion), isNull(placeReviewWorkItems.claimToken)))
@@ -640,7 +639,7 @@ async function planWorkItemAdvance(
       ? candidateNaver.mappedCategoryId : null;
     if (leafCategoryId) {
       ops.push({
-        workItemId: workItem.id, advance: false, resultIndex: flatOps.length,
+        advance: false, resultIndex: flatOps.length,
         update: db.update(placeReviewWorkItems).set({ selectedCategoryId: leafCategoryId, categoryOverrideReason: null, updatedAt: input.now, stageVersion: current.stageVersion + 1 })
           .where(and(eq(placeReviewWorkItems.id, current.id), eq(placeReviewWorkItems.stage, current.stage), eq(placeReviewWorkItems.stageVersion, current.stageVersion), eq(placeReviewWorkItems.status, "ACTIVE")))
           .returning({ id: placeReviewWorkItems.id }),
@@ -658,7 +657,7 @@ async function planWorkItemAdvance(
       return { ops, fallbackSkip: evaluation.code };
     }
     ops.push({
-      workItemId: workItem.id, advance: true, resultIndex: flatOps.length,
+      advance: true, resultIndex: flatOps.length,
       update: db.update(placeReviewWorkItems).set({ stage: evaluation.nextStage, stageVersion: current.stageVersion + 1,
         manualEvidenceReason: current.manualEvidenceReason, lastTransitionBy: input.actorUserId, lastTransitionAt: input.now, updatedAt: input.now })
         .where(and(eq(placeReviewWorkItems.id, current.id), eq(placeReviewWorkItems.stage, current.stage), eq(placeReviewWorkItems.stageVersion, current.stageVersion), eq(placeReviewWorkItems.status, "ACTIVE")))

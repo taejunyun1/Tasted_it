@@ -7,9 +7,7 @@ import {
 
 export {
   decodeHomeRecommendationHistory,
-  emptyHomeRecommendationHistory,
   encodeHomeRecommendationHistory,
-  normalizeHomeRecommendationHistory,
 } from "./home-curation-history-codec";
 export type {
   HomeLocationSource,

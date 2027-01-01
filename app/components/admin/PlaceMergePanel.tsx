@@ -9,7 +9,6 @@ type RevisionRow = {
   action: string;
   reason: string;
   createdAt: string;
-  restorable: boolean;
 };
 
 export function PlaceMergePanel({

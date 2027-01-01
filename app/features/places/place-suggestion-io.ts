@@ -1,7 +1,6 @@
 export const reviewableSuggestionStatuses = ["SUBMITTED", "NEEDS_INFO", "REVIEWING"] as const;
 export const suggestionTransitionStatuses = ["NEEDS_INFO", "REJECTED"] as const;
 
-export type ReviewableSuggestionStatus = (typeof reviewableSuggestionStatuses)[number];
 export type SuggestionTransitionStatus = (typeof suggestionTransitionStatuses)[number];
 
 export type SuggestionApprovalInput = {

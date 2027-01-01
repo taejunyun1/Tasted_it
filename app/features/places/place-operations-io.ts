@@ -1,16 +1,5 @@
 import { z } from "zod";
 
-export const operationsIntents = [
-  "apply-correction",
-  "prepare-correction-recall",
-  "transition-correction",
-  "merge",
-  "restore",
-  "resolve-liveness",
-  "clear-recommendation-exclusions",
-] as const;
-
-export type OperationsIntent = (typeof operationsIntents)[number];
 export const correctionTransitionStatuses = ["REVIEWING", "REJECTED"] as const;
 export const livenessResolutions = ["OPEN", "TEMPORARILY_CLOSED", "CLOSED", "MOVED"] as const;
 

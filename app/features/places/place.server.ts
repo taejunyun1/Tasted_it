@@ -240,12 +240,6 @@ function voteCountsFromRows(rows: EligibleVoteCountRow[]) {
   }]));
 }
 
-async function loadEligibleVoteCounts(db: AppDb, placeIds: string[]) {
-  const query = buildEligibleVoteCountsQuery(db, placeIds);
-  if (!query) return new Map<string, VoteCounts>();
-  return voteCountsFromRows(await query);
-}
-
 async function selectPublicPlaces(
   db: AppDb,
   filters: PlaceFilters,
@@ -505,6 +499,7 @@ export async function listPublicCategoryGroups(db: AppDb, filters: Omit<PlaceFil
   return [...groups.values()];
 }
 
+/** The correction chooser uses the same public-place contract as discovery. */
 export async function listCorrectionPlaces(db: AppDb): Promise<Array<Pick<PlaceDetail, "id" | "name" | "address">>> {
   return db.select({ id: places.id, name: places.name, address: places.address }).from(places)
     .innerJoin(placeCategories, eq(placeCategories.placeId, places.id))
@@ -628,5 +623,3 @@ export async function upsertPlace(
 
   return { id };
 }
-
-/** The correction chooser uses the same public-place contract as discovery. */

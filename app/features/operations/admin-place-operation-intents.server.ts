@@ -131,7 +131,7 @@ type AnyPlaceOperationIntentHandler = typeof handleConfirmPlaceOperation
 export type PlaceOperationIntentResult = Awaited<ReturnType<AnyPlaceOperationIntentHandler>>;
 
 export async function handleConfirmPlaceOperation(ctx: PlaceOperationIntentContext) {
-  const { form, admin, caller, correctionPage } = ctx;
+  const { form, caller, correctionPage } = ctx;
   let operationId:string;
   try {
     operationId=z.uuid().parse(form.get("operationId"));
@@ -364,7 +364,7 @@ export async function handleConfirmLocalDining(ctx: ReviewIntentContext) {
 }
 
 export async function handleConfirmReviewCategories(ctx: ReviewIntentContext) {
-  const { form, db, now, admin, confidentAdvanceEnabled, workItemIds, reason } = ctx;
+  const { form, db, now, admin, confidentAdvanceEnabled, workItemIds } = ctx;
   const selections = workItemIds.map((workItemId) => ({ workItemId, categoryId: String(form.get(`category:${workItemId}`) ?? ""), reason: String(form.get("reason") ?? "") }));
   const result = await confirmReviewItemCategories(db, { selections, actorUserId: admin.id, now, confidentAdvanceEnabled });
   return { ok: true, message: `카테고리 확정 ${result.confirmed.length}곳 · 건너뜀 ${result.skipped.length}곳`, skipped: result.skipped };
