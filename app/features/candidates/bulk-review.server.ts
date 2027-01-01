@@ -1,6 +1,7 @@
 import { asc, eq, inArray } from "drizzle-orm";
 
 import type { AppDb } from "../../db/client.server";
+import { loadInD1Chunks } from "../../db/d1-query-chunks";
 import { categories, naverLocalCategoryVerifications, places } from "../../db/schema";
 import { approveCandidate, listPendingCandidates } from "./candidate.server";
 import type { CandidateFilters } from "./candidate.server";
@@ -10,7 +11,6 @@ import { getTerminalCategoryIds } from "./category-selection";
 import { decideCategoryAuthority, type NaverEvidenceCode, type NaverLocalCategoryMatch, type NaverVerificationStatus } from "./naver-local-category";
 
 const BULK_LIMIT = 25;
-const D1_IN_QUERY_CHUNK = 80;
 const allowedEvidenceCodes = new Set<NaverEvidenceCode>([
   "NAVER_EXACT_NAME",
   "NAVER_BRANCH_NORMALIZED_NAME",
@@ -85,12 +85,8 @@ export async function listBulkReviewGroups(db: AppDb, filters: CandidateFilters 
     db.select().from(categories).where(eq(categories.isActive, true)).orderBy(asc(categories.sortOrder)),
     db.select({ name: places.name, address: places.address }).from(places),
   ]);
-  const naverRows: Array<typeof naverLocalCategoryVerifications.$inferSelect> = [];
-  const candidateIds = candidateRows.map((candidate) => candidate.id);
-  for (let offset = 0; offset < candidateIds.length; offset += D1_IN_QUERY_CHUNK) {
-    naverRows.push(...await db.select().from(naverLocalCategoryVerifications)
-      .where(inArray(naverLocalCategoryVerifications.businessLicenseId, candidateIds.slice(offset, offset + D1_IN_QUERY_CHUNK))));
-  }
+  const naverRows = await loadInD1Chunks(candidateRows.map((candidate) => candidate.id), (ids) =>
+    db.select().from(naverLocalCategoryVerifications).where(inArray(naverLocalCategoryVerifications.businessLicenseId, ids)));
   const latestNaver = new Map(naverRows.map((row) => [row.businessLicenseId, row]));
   const categoryBySlug = new Map(categoryRows.map((category) => [category.slug, category]));
   const categoryById = new Map(categoryRows.map((category) => [category.id, category]));
@@ -107,30 +103,19 @@ export async function listBulkReviewGroups(db: AppDb, filters: CandidateFilters 
 
   function makeRow(candidate: (typeof candidateRows)[number]) {
     const address = candidate.roadAddress ?? candidate.lotAddress ?? "";
-    const classification = classifyCandidate({
-      sourceType: candidate.sourceType,
-      businessSubtype: candidate.businessSubtype,
-      businessName: candidate.businessName,
-      address,
-    });
-    const authoritativeSubtypeCategorySlug = getAuthoritativeSubtypeCategorySlug({
-      sourceType: candidate.sourceType,
-      businessSubtype: candidate.businessSubtype,
-      businessName: candidate.businessName,
-      address,
-    }, classification);
+    const subject = { sourceType: candidate.sourceType, businessSubtype: candidate.businessSubtype, businessName: candidate.businessName, address };
+    const classification = classifyCandidate(subject);
     const naverEvidence = storedNaverEvidence(latestNaver.get(candidate.id));
     const naver = storedNaverMatch(latestNaver.get(candidate.id), categoryById);
     const authority = decideCategoryAuthority({
       rule: classification,
-      subtypeSlug: authoritativeSubtypeCategorySlug,
-      nameSlug: getStrongestNameFoodCategorySlug({ sourceType: candidate.sourceType, businessSubtype: candidate.businessSubtype, businessName: candidate.businessName, address }),
+      subtypeSlug: getAuthoritativeSubtypeCategorySlug(subject, classification),
+      nameSlug: getStrongestNameFoodCategorySlug(subject),
       naver,
     });
-    const combined = { categorySlug: authority.categorySlug, confidence: authority.confidence, confidenceScore: authority.confidenceScore, eligible: authority.automatic, reasons: authority.reasons };
-    const category = categoryBySlug.get(combined.categorySlug);
+    const category = categoryBySlug.get(authority.categorySlug);
     const review = classifyReviewState({
-      confidence: combined.confidence,
+      confidence: authority.confidence,
       categoryAvailable: Boolean(category && terminalCategoryIds.has(category.id)),
       address,
       neighborhood: classification.neighborhood,
@@ -139,24 +124,23 @@ export async function listBulkReviewGroups(db: AppDb, filters: CandidateFilters 
       duplicate: Boolean(address && duplicateKeys.has(duplicateKey(candidate.businessName, address))),
     });
     const naverCompleted = Boolean(authority.automatic && naver && category && terminalCategoryIds.has(category.id));
-    const classificationCompleted = Boolean(naverCompleted);
-    const displayState = review.state === "BLOCKED" ? "BLOCKED" as const : classificationCompleted ? "AUTO" as const : "MANUAL" as const;
+    const displayState = review.state === "BLOCKED" ? "BLOCKED" as const : naverCompleted ? "AUTO" as const : "MANUAL" as const;
     return {
       ...candidate,
       address,
       categoryId: naverCompleted ? category?.id ?? null : null,
       suggestedCategoryId: category?.id ?? null,
-      categorySlug: combined.categorySlug,
-      confidence: combined.confidence,
-      confidenceScore: combined.confidenceScore,
+      categorySlug: authority.categorySlug,
+      confidence: authority.confidence,
+      confidenceScore: authority.confidenceScore,
       neighborhood: classification.neighborhood,
-      reasons: [...classification.reasons, ...(naverEvidence.status === "FAILED" ? ["NAVER 검증을 완료하지 못함"] : []), ...combined.reasons],
+      reasons: [...classification.reasons, ...(naverEvidence.status === "FAILED" ? ["NAVER 검증을 완료하지 못함"] : []), ...authority.reasons],
       classificationSource: naverCompleted ? "NAVER_RULE" as const : naverEvidence.status === "FAILED" ? "NAVER_FAILED" as const : "RULE_ONLY" as const,
       naverEvidence,
       blockers: review.blockers,
       reviewReasons: review.reviewReasons,
       reviewState: displayState,
-      eligible: combined.eligible && review.state === "AUTO",
+      eligible: authority.automatic && review.state === "AUTO",
     };
   }
 

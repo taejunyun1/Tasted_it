@@ -35,13 +35,13 @@ export async function runScheduledCandidateSync(env: Env & { DATA_GO_KR_SERVICE_
   // NAVER verification and automatic review have separate controls; cancelling
   // a public-data run after its lease is released does not cancel those jobs.
   if (!result.claimed || result.run?.status === "CANCELLED" || result.run?.status === "FAILED") return;
+  const naverEnv = {
+    NAVER_LOCAL_SEARCH_ENABLED: env.NAVER_LOCAL_SEARCH_ENABLED,
+    NAVER_LOCAL_SEARCH_DAILY_LIMIT: env.NAVER_LOCAL_SEARCH_DAILY_LIMIT,
+    NAVER_API_HUB_KEY_ID: env.NAVER_API_HUB_KEY_ID ?? "",
+    NAVER_API_HUB_KEY: env.NAVER_API_HUB_KEY ?? "",
+  };
   try {
-    const naverEnv = {
-      NAVER_LOCAL_SEARCH_ENABLED: env.NAVER_LOCAL_SEARCH_ENABLED,
-      NAVER_LOCAL_SEARCH_DAILY_LIMIT: env.NAVER_LOCAL_SEARCH_DAILY_LIMIT,
-      NAVER_API_HUB_KEY_ID: env.NAVER_API_HUB_KEY_ID ?? "",
-      NAVER_API_HUB_KEY: env.NAVER_API_HUB_KEY ?? "",
-    };
     assertNaverLocalSearchEnabled(naverEnv);
     await verifyPendingCandidatesWithNaver(db, {
       limit: 25,
@@ -62,12 +62,6 @@ export async function runScheduledCandidateSync(env: Env & { DATA_GO_KR_SERVICE_
   }
   if (await isAutoReviewEnabled(env.DB,env.REVIEW_AUTO_PIPELINE_ENABLED)) {
     try {
-      const naverEnv = {
-        NAVER_LOCAL_SEARCH_ENABLED: env.NAVER_LOCAL_SEARCH_ENABLED,
-        NAVER_LOCAL_SEARCH_DAILY_LIMIT: env.NAVER_LOCAL_SEARCH_DAILY_LIMIT,
-        NAVER_API_HUB_KEY_ID: env.NAVER_API_HUB_KEY_ID ?? "",
-        NAVER_API_HUB_KEY: env.NAVER_API_HUB_KEY ?? "",
-      };
       await runAutoReviewPipeline(db, {
         now: new Date().toISOString(),
         naverAdapter: env.NAVER_LOCAL_SEARCH_ENABLED === "true" ? createNaverLocalSearchAdapter(naverEnv, { database: env.DB }) : undefined,

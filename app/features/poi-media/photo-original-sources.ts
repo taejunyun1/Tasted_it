@@ -1,7 +1,7 @@
 import type { PlaceIdentity, PlacePhotoOriginalSource, PlaceVisualFlags } from "./place-visual-policy";
 
 export { allowsPlaceVisualFrames } from "./place-visual-policy";
-export type { PlacePhotoOriginalSource, PlaceVisualFlags } from "./place-visual-policy";
+export type { PlaceVisualFlags } from "./place-visual-policy";
 
 type ReviewedSource = PlaceIdentity & PlacePhotoOriginalSource & {
   fallback?: Omit<PlacePhotoOriginalSource, "embed">;

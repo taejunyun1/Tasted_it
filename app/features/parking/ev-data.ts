@@ -53,9 +53,9 @@ export function classifyParkingEvLink(parking: ParkingLinkCandidate, station: Ev
   const stationTokens = meaningfulNameTokens(station.name);
   const hasNameRelation = parkingTokens.some((token) => stationTokens.includes(token));
   if (distanceMeters <= 80 && sameAddress && hasNameRelation) {
-    return { relationship: "ONSITE_CONFIRMED" as const, matchMethod: "ADDRESS_AND_DISTANCE", confidence: 0.95, distanceMeters };
+    return { relationship: "ONSITE_CONFIRMED" as const, matchMethod: "ADDRESS_AND_DISTANCE", confidence: 0.95 };
   }
-  return { relationship: "NEARBY_ONLY" as const, matchMethod: "DISTANCE_ONLY", confidence: distanceMeters <= 120 ? 0.75 : 0.6, distanceMeters };
+  return { relationship: "NEARBY_ONLY" as const, matchMethod: "DISTANCE_ONLY", confidence: distanceMeters <= 120 ? 0.75 : 0.6 };
 }
 
 export function normalizeEvStations(items: Record<string, unknown>[]) {
