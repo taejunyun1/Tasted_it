@@ -37,17 +37,6 @@ function initialCoordinate(latitude?: number | null, longitude?: number | null):
   return { latitude: Number(latitude), longitude: Number(longitude) };
 }
 
-function nudgeCoordinate(coordinate: PlaceCoordinate, direction: "UP" | "DOWN" | "LEFT" | "RIGHT"): PlaceCoordinate {
-  const meters = 10;
-  const latitudeDelta = meters / 111_320;
-  const longitudeDelta = meters / (111_320 * Math.cos(coordinate.latitude * (Math.PI / 180)));
-
-  if (direction === "UP") return { ...coordinate, latitude: coordinate.latitude + latitudeDelta };
-  if (direction === "DOWN") return { ...coordinate, latitude: coordinate.latitude - latitudeDelta };
-  if (direction === "LEFT") return { ...coordinate, longitude: coordinate.longitude - longitudeDelta };
-  return { ...coordinate, longitude: coordinate.longitude + longitudeDelta };
-}
-
 function locationErrorMessage(code: string) {
   if (code === "LOCATION_TOO_FAR_FROM_ADDRESS") return "처음 찾은 주소에서 2km 안에서만 위치를 조정할 수 있어요.";
   if (code === "LOCATION_OUT_OF_SCOPE") return "광주·전남 범위 안의 위치를 선택해 주세요.";

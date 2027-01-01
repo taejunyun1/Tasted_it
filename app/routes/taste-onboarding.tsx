@@ -25,8 +25,6 @@ import {
 import { safeOnboardingReturnTo } from "../features/onboarding/return-to";
 import { TASTE_BADGE_CATALOG } from "../features/members/profile-taste-badges";
 
-export { safeOnboardingReturnTo } from "../features/onboarding/return-to";
-
 const onboardingAction = z.object({
   intent: z.enum(["SAVE_STEP", "SAVE_SELECTION", "SKIP", "COMPLETE"]),
   currentStep: z.enum(["LOCATION", "FOOD", "STYLE", "PREVIEW"]),

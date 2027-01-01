@@ -81,7 +81,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 export async function action({ request }: Route.ActionArgs) {
   if (!isSameOriginMutation(request)) throw new Response("이 요청은 현재 서비스에서 다시 실행해 주세요.", { status: 403, statusText: "FORBIDDEN" });
   const admin = await requireAdmin(request); const form = await request.formData(); const intent = String(form.get("intent") ?? "");
-  const db = createDb(env.DB); const now = new Date().toISOString();
+  const now = new Date().toISOString();
   if (intent === "prepare-rating-job" || intent === "confirm-rating-job") {
     const sessionId = readSessionId(request);
     if (!sessionId) throw new Response("세션을 확인해 주세요.", { status: 401 });

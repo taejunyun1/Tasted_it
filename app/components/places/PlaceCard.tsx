@@ -5,13 +5,10 @@ import { recommendationPlacePath, recommendationRequestPath, safePlaceDetailRequ
 import { PublicRatingMeta } from "../ratings/PublicRatingMeta";
 
 export {
-  RECOMMENDATION_DISCOVERY_MODES,
-  RECOMMENDATION_SOURCE_RAILS,
   recommendationPlacePath,
   recommendationRequestPath,
   safePlaceDetailRequestPath,
   safePlaceDetailSearchPath,
-  type PlaceCardVariant,
   type RecommendationDiscoveryMode,
   type RecommendationSourceRail,
 } from "../../features/places/place-detail-path";
