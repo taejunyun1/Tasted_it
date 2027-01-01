@@ -156,4 +156,18 @@ describe("reviewer trust refresh", () => {
     },
     20_000,
   );
+
+  it("stores more agreeing reviewer pairs than D1 binds in one insert", async () => {
+    const db = createDb(env.DB); const prefix = `trust-many-${crypto.randomUUID()}`; const now = "2026-08-06T12:00:00.000Z";
+    const reviewerIds = Array.from({ length: 6 }, (_, index) => `${prefix}-reviewer-${index}`);
+    for (const id of reviewerIds) await db.insert(users).values({ id, email: `${id}@example.com`, displayName: id, role: "REVIEWER", createdAt: now, updatedAt: now });
+    for (let placeIndex = 0; placeIndex < 10; placeIndex += 1) {
+      const placeId = `${prefix}-place-${placeIndex}`;
+      await db.insert(places).values({ id: placeId, slug: placeId, name: placeId, status: "PUBLISHED", address: "광주", neighborhood: "동명동", latitude: 35.1, longitude: 126.9, searchText: placeId, createdAt: now, updatedAt: now });
+      for (const reviewerId of reviewerIds) await seedApprovedReviewerVote(db, { reviewerId, placeId, eventId: `${reviewerId}-${placeIndex}`, value: 1, now });
+    }
+    await refreshReviewerTrust(db, { now });
+    const edges = await db.select().from(reviewerSimilarityEdges);
+    expect(edges.filter((edge) => edge.leftReviewerUserId.startsWith(prefix))).toHaveLength(15);
+  });
 });

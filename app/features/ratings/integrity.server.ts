@@ -2,6 +2,7 @@ import { eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import type { AppDb } from "../../db/client.server";
+import { loadInD1Chunks } from "../../db/d1-query-chunks";
 import { integrityCases, invalidatedVoteEvents, places, users, voteEvents } from "../../db/schema";
 import { getActiveRatingConfig } from "./rating-config.server";
 import { CURRENT_RATING_CONFIG_ID_SQL } from "./rating-config-eligibility";
@@ -17,10 +18,10 @@ export async function scanVoteIntegrity(db: AppDb, input: { now: string }) {
   const since10m = before(input.now, 10 * 60 * 1000);
   const events = await db.select().from(voteEvents).where(gte(voteEvents.createdAt, since24h)).limit(5000);
   const userIds = [...new Set(events.map((event) => event.userId))];
-  const userRows = userIds.length ? await db.select().from(users).where(inArray(users.id, userIds)) : [];
+  const userRows = await loadInD1Chunks(userIds, (ids) => db.select().from(users).where(inArray(users.id, ids)));
   const userById = new Map(userRows.map((user) => [user.id, user]));
   const placeIds = [...new Set(events.map((event) => event.placeId))];
-  const placeRows = placeIds.length ? await db.select().from(places).where(inArray(places.id, placeIds)) : [];
+  const placeRows = await loadInD1Chunks(placeIds, (ids) => db.select().from(places).where(inArray(places.id, ids)));
   const placeById = new Map(placeRows.map((place) => [place.id, place]));
   const candidates: Array<{ signalType: string; subjectType: "USER" | "PLACE"; subjectId: string; evidence: unknown }> = [];
 
