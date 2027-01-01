@@ -1,3 +1,6 @@
+// With a lower median, the visits of the voters themselves would already cost a place its badge.
+const MIN_MEDIAN_VIEWS_TO_JUDGE_EXPOSURE = 10;
+
 export function evaluateHiddenGem(input: {
   totalVotes: number;
   overallScore: number | null;
@@ -14,7 +17,7 @@ export function evaluateHiddenGem(input: {
   if (input.reviewerScore === null || input.reviewerScore < 80) reasons.push("REVIEWER_SCORE_BELOW_80");
   if (input.detailViews90d === null || input.categoryRegionMedianViews90d === null) {
     reasons.push("EXPOSURE_DATA_MISSING");
-  } else if (input.detailViews90d > input.categoryRegionMedianViews90d) {
+  } else if (input.categoryRegionMedianViews90d >= MIN_MEDIAN_VIEWS_TO_JUDGE_EXPOSURE && input.detailViews90d > input.categoryRegionMedianViews90d) {
     reasons.push("EXPOSURE_ABOVE_MEDIAN");
   }
   if (input.hasOpenIntegrityCase) reasons.push("OPEN_INTEGRITY_CASE");

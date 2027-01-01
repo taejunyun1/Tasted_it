@@ -5,6 +5,7 @@ import type { clientLoader as placeDetailLoader } from "../../routes/place-detai
 import { tabWrapTarget, visibleFocusableElements } from "../../features/a11y/dialog-focus";
 import { restoreVisibleFocus } from "../../features/a11y/focus-return";
 import { PLACE_DETAIL_MOBILE_QUERY } from "../../features/places/place-detail-sheet";
+import { usePlaceView } from "../../features/places/use-place-view";
 import { TempCatalogNotice } from "../../features/temp-catalog/TempCatalogNotice";
 import type { PlaceDetailLoadFailure } from "../../features/places/place-detail-client";
 import { formatPublicRatingSummary } from "../../features/places/place-discovery";
@@ -184,6 +185,7 @@ function PlaceDetailRequest({ requestPath, labelId, onClose, onRetry }: {
   // The explicit retry remounts this request and clears the failure receipt.
   const failure = readFailure ?? (detail.data && "detailError" in detail.data ? detail.data : null);
   const data = !failure && detail.data && !("detailError" in detail.data) ? detail.data : null;
+  usePlaceView(data?.place.id ?? null);
   const loading = !data && !failure;
   const unavailable = failure?.status === 403 || failure?.status === 404;
   return <>

@@ -25,6 +25,14 @@ describe("rating badges", () => {
     })).toEqual({ eligible: false, reasons: ["EXPOSURE_DATA_MISSING"] });
   });
 
+  it("judges exposure only once the peer median reaches ten views", () => {
+    const place = { totalVotes: 12, overallScore: 82, reviewerVotes: 3, reviewerScore: 85, hasOpenIntegrityCase: false };
+    expect(evaluateHiddenGem({ ...place, detailViews90d: 1, categoryRegionMedianViews90d: 0 }).eligible).toBe(true);
+    expect(evaluateHiddenGem({ ...place, detailViews90d: 500, categoryRegionMedianViews90d: 9.5 }).eligible).toBe(true);
+    expect(evaluateHiddenGem({ ...place, detailViews90d: 10, categoryRegionMedianViews90d: 10 }).eligible).toBe(true);
+    expect(evaluateHiddenGem({ ...place, detailViews90d: 11, categoryRegionMedianViews90d: 10 })).toEqual({ eligible: false, reasons: ["EXPOSURE_ABOVE_MEDIAN"] });
+  });
+
   it("marks a reviewer vote as Hot Take only against five peers with seventy percent agreement", () => {
     expect(evaluateHotTake({ reviewerValue: -1, peerPositive: 5, peerNegative: 1 })).toEqual({
       eligible: true,

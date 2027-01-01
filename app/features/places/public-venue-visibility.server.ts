@@ -30,3 +30,8 @@ export function publicVenueVisibilityCondition() {
   )`;
   return and(or(nameDoesNotMatch, hasAdminOverride), hasNoUnapprovedSourceMatch)!;
 }
+
+// Temp-owned beta places are an internal review lane; reused canonical places stay public.
+export function notTempOwnedCondition() {
+  return sql`not exists (select 1 from temp_catalog_entries t join temp_catalog_batches b on b.id=t.batch_id where t.place_id=${places.id} and t.owns_place=1 and b.status='PUBLISHED')`;
+}
