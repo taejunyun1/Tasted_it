@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 
 import type { AppDb } from "../../db/client.server";
-import { loadInD1Chunks } from "../../db/d1-query-chunks";
+import { insertsInD1Chunks, loadInD1Chunks } from "../../db/d1-query-chunks";
 import { goldenPickEvents, places, reviewerProfiles } from "../../db/schema";
 
 export type GoldenPlaceSummary = {
@@ -343,22 +343,18 @@ export async function expireGoldenPicks(
       event.expiresAt <= input.now &&
       (!input.reviewerUserId || event.reviewerUserId === input.reviewerUserId),
   );
-  if (expired.length)
-    await db
-      .insert(goldenPickEvents)
-      .values(
-        expired.map((grant) => ({
-          id: crypto.randomUUID(),
-          reviewerUserId: grant.reviewerUserId,
-          placeId: grant.placeId,
-          eventType: "EXPIRE" as const,
-          previousEventId: grant.id,
-          reason: "90_DAY_EXPIRATION",
-          effectiveAt: input.now,
-          expiresAt: null,
-          createdAt: input.now,
-        })),
-      );
+  const [first, ...rest] = insertsInD1Chunks(db, goldenPickEvents, expired.map((grant) => ({
+    id: crypto.randomUUID(),
+    reviewerUserId: grant.reviewerUserId,
+    placeId: grant.placeId,
+    eventType: "EXPIRE" as const,
+    previousEventId: grant.id,
+    reason: "90_DAY_EXPIRATION",
+    effectiveAt: input.now,
+    expiresAt: null,
+    createdAt: input.now,
+  })));
+  if (first) await db.batch([first, ...rest]);
   return expired.length;
 }
 

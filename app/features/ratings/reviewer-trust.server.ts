@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 
 import type { AppDb } from "../../db/client.server";
+import { insertsInD1Chunks } from "../../db/d1-query-chunks";
 import {
   currentVotes,
   invalidatedVoteEvents,
@@ -194,19 +195,16 @@ async function syncReviewerSimilarityEdges(
     JSON.stringify(previousEdges.map(edgeShape)) !==
     JSON.stringify(nextEdges.map(edgeShape));
   if (edgesChanged) {
-    await db
-      .delete(reviewerSimilarityEdges)
-      .where(eq(reviewerSimilarityEdges.configId, config.id));
-    if (nextEdges.length)
-      await db.insert(reviewerSimilarityEdges).values(
-        nextEdges.map((edge) => ({
-          id: crypto.randomUUID(),
-          configId: config.id,
-          ...edge,
-          moderationEpoch,
-          computedAt: input.now,
-        })),
-      );
+    await db.batch([
+      db.delete(reviewerSimilarityEdges).where(eq(reviewerSimilarityEdges.configId, config.id)),
+      ...insertsInD1Chunks(db, reviewerSimilarityEdges, nextEdges.map((edge) => ({
+        id: crypto.randomUUID(),
+        configId: config.id,
+        ...edge,
+        moderationEpoch,
+        computedAt: input.now,
+      }))),
+    ]);
   }
   return { edgesChanged, clusterCount: clusters.length, edgeCount: nextEdges.length };
 }

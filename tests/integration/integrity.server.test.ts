@@ -35,6 +35,21 @@ describe("rating integrity", () => {
     expect(cases.find((item) => item.subjectId === userId)).toMatchObject({ signalType: "NEW_ACCOUNT_VOTE_BURST", status: "OPEN" });
   });
 
+  it("scans a day with more voters and places than D1 binds in one query", async () => {
+    const db = createDb(env.DB); const prefix = `integrity-many-${crypto.randomUUID()}`; const count = 101;
+    const at = "2026-11-20T11:55:00.000Z";
+    const statements = Array.from({ length: count }, (_, index) => {
+      const id = `${prefix}-${index}`;
+      return [
+        env.DB.prepare("INSERT INTO users(id,email,display_name,role,created_at,updated_at) VALUES(?,?,?,'USER',?,?)").bind(id, `${id}@example.com`, id, at, at),
+        env.DB.prepare("INSERT INTO places(id,slug,name,status,address,neighborhood,latitude,longitude,search_text,created_at,updated_at) VALUES(?,?,?,'PUBLISHED','광주','동명동',35.1,126.9,?,?,?)").bind(id, id, id, id, at, at),
+        env.DB.prepare("INSERT INTO vote_events(id,place_id,user_id,value,event_type,created_at) VALUES(?,?,?,1,'CREATE',?)").bind(id, id, id, at),
+      ];
+    });
+    await env.DB.batch(statements.flat());
+    expect(await scanVoteIntegrity(db, { now: "2026-11-20T12:00:00.000Z" })).toMatchObject({ scannedEvents: count, created: 0 });
+  });
+
   it("requires a reason for terminal transitions and writes an audit log", async () => {
     const { db, adminId } = await seed(`integrity-transition-${crypto.randomUUID()}`);
     const caseId = crypto.randomUUID();

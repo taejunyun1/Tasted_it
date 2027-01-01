@@ -50,6 +50,11 @@ export function reviewActionError(code: string, extra?: { batchId?: string; skip
 
 export function reviewCaughtError(error: unknown, extra?: { batchId?: string }) {
   const code = error instanceof NaverLocalSearchError ? error.code : error instanceof Error ? error.message : "UNKNOWN";
+  if (reviewErrorMessage(code).code === "UNKNOWN") {
+    // A failed query carries its bound values in message, so only the database's own reason is logged.
+    const cause = error instanceof Error && error.cause instanceof Error ? error.cause.message.slice(0, 200) : null;
+    console.error("PLACE_REVIEW_UNEXPECTED", { code: /^[A-Z0-9_]{1,80}$/.test(code) ? code : "UNEXPECTED", cause });
+  }
   return reviewActionError(code, extra);
 }
 

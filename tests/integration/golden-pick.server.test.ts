@@ -251,6 +251,19 @@ describe("Golden Pick", () => {
     ).toBe(1);
   });
 
+  it("expires more picks on one day than D1 binds in one insert", async () => {
+    const { db, reviewerId, placeIds } = await seedReviewerAndPlaces(`golden-many-${crypto.randomUUID()}`, 1);
+    const grants = Array.from({ length: 12 }, () => crypto.randomUUID());
+    for (const id of grants)
+      await db.insert(goldenPickEvents).values({
+        id, reviewerUserId: reviewerId, placeId: placeIds[0], eventType: "GRANT",
+        effectiveAt: now, expiresAt: "2026-11-04T00:00:00.000Z", createdAt: now,
+      });
+    const input = { now: "2026-11-05T00:00:00.000Z", reviewerUserId: reviewerId };
+    expect(await expireGoldenPicks(db, input)).toBe(12);
+    expect(await expireGoldenPicks(db, input)).toBe(0);
+  });
+
   it("requires a 15–100 character authored reason", async () => {
     const { db, reviewerId, placeIds } = await seedReviewerAndPlaces(
       `golden-reason-${crypto.randomUUID()}`,

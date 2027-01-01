@@ -1,6 +1,8 @@
 .DS_Store
 .worktrees/
-node_modules/
+node_modules
+.tmp-*
+*.tmp.*
 .wrangler/
 .dev.vars
 .dev.vars.*
