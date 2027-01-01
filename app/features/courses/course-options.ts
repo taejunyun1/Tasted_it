@@ -1,8 +1,6 @@
 import { LAUNCH_DEFAULT_CENTER } from "../regions/region-pack";
 
-/** `late` is accepted only to preserve previously shared course URLs. */
 export type CourseTime = "auto" | "morning" | "lunch" | "afternoon" | "dinner" | "night" | "lateNight";
-export type LegacyCourseTime = "late";
 export type ResolvedCourseTime = Exclude<CourseTime, "auto">;
 export type CourseSecond = "cafe" | "dessert";
 export type CourseParkingMode = "auto" | "shared" | "separate";
@@ -47,6 +45,7 @@ export function parseCourseOptions(search: string, now = new Date()) {
   const hasUserLocation = Number.isFinite(rawLat) && Number.isFinite(rawLng)
     && rawLat >= 33 && rawLat <= 39 && rawLng >= 124 && rawLng <= 132;
   const rawTime = params.get("time");
+  // `late` is accepted only to preserve previously shared course URLs.
   const time = rawTime === "late"
     ? "lateNight"
     : allowed(rawTime, ["auto", "morning", "lunch", "afternoon", "dinner", "night", "lateNight"] as const, "auto");

@@ -167,7 +167,6 @@ async function getReclassificationWork(db: AppDb, input: { afterPlaceId: string 
   const [rows, categoryRows] = await Promise.all([
     db.select({
       placeId: places.id,
-      placeName: places.name,
       address: places.address,
       businessLicenseId: businessLicenses.id,
       fromCategoryId: placeCategories.categoryId,

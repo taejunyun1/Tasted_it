@@ -146,7 +146,6 @@ export async function listBulkReviewGroups(db: AppDb, filters: CandidateFilters 
       address,
       categoryId: naverCompleted ? category?.id ?? null : null,
       suggestedCategoryId: category?.id ?? null,
-      suggestedCategoryName: category?.name ?? null,
       categorySlug: combined.categorySlug,
       confidence: combined.confidence,
       confidenceScore: combined.confidenceScore,

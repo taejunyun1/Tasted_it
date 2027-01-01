@@ -20,7 +20,7 @@ import { extractNeighborhood } from "./category-suggestion";
 import { getTerminalCategoryIds } from "./category-selection";
 import { classifyAutomaticExclusion } from "./exclusion-policy";
 import { validateManualExclusion } from "./manual-exclusion";
-import { createReviewWorkItem, newReviewWorkItemValues } from "../places/place-review-work-items.server";
+import { newReviewWorkItemValues } from "../places/place-review-work-items.server";
 import { classifyLocalDining, diningReasonLabels } from "../places/local-dining-policy";
 
 export interface CandidateFilters {

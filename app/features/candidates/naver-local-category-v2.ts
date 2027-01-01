@@ -2,8 +2,6 @@ import type { NaverLocalSearchResult } from "./naver-local-search.server";
 import type { RegionCode } from "./public-data";
 import { matchNaverLocalCategory } from "./naver-local-category";
 
-export const NAVER_CATEGORY_V2_VERSION = "naver-category-v2" as const;
-
 export type NaverV2Verification = {
   status: "VERIFIED" | "BROAD" | "NO_MATCH" | "UNAVAILABLE" | "OUT_OF_SCOPE" | "AMBIGUOUS";
   placeType: "FOOD" | "NOT_FOOD" | "UNKNOWN";

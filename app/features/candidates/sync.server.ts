@@ -48,7 +48,7 @@ function safeError(error: unknown) {
 
 /** Every page, including derived writes, commits under the same attempt fence. */
 type SyncBatchInput = {
-  serviceKey: string; sourceType: PublicDataSource; regionCode?: "GWANGJU_JEONNAM"; addressField: AddressField;
+  serviceKey: string; sourceType: PublicDataSource; addressField: AddressField;
   fetcher?: typeof fetch; maxPages?: number; now?: string; runId?: string; expectedAttempts?: number;
   retrySleep?: (ms: number) => Promise<void>;
 };

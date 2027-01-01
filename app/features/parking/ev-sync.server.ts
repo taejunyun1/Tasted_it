@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { AppDb } from "../../db/client.server";
-import { evChargingStations, parkingDataSnapshots, parkingEvLinks, parkingFacilities, parkingSyncRuns } from "../../db/schema";
+import { evChargingStations, parkingDataSnapshots, parkingEvLinks, parkingFacilities } from "../../db/schema";
 import { evZcodesForActivePacks } from "../regions/region-pack";
 import { activateParkingJob, assertParkingLease, claimParkingJob, failParkingJob, insertParkingRows, parkingJobResult, parkingOwnership, leaseValues, type ParkingLease } from "./parking-job.server";
 import { buildEvDataUrl, classifyParkingEvLink, normalizeEvStations, parseEvResponse, type EvRegionCode } from "./ev-data";

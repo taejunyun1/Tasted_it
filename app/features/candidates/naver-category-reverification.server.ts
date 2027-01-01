@@ -166,7 +166,7 @@ function failureCode(error: unknown) {
   return error instanceof NaverLocalSearchError ? error.code : "NAVER_LOCAL_SEARCH_UNAVAILABLE";
 }
 
-function pageFromPrepared(runId: string, prepared: Prepared[], input: Input, hasNext: boolean, apiCalls: number): NaverReverificationPage {
+function pageFromPrepared(runId: string, prepared: Prepared[], hasNext: boolean, apiCalls: number): NaverReverificationPage {
   const changes = prepared.map(({ fromCategoryId: _fromCategoryId, toCategoryId: _toCategoryId, ...change }) => change);
   return {
     runId,
@@ -348,7 +348,7 @@ async function runCategoryReverification(db: AppDb, input: Input | ApplyInput, m
         ]);
       }
     }
-    const page = pageFromPrepared(runId, prepared, input, hasNext, apiCalls);
+    const page = pageFromPrepared(runId, prepared, hasNext, apiCalls);
     await db.update(naverLocalCategoryRuns).set({
       status: "COMPLETED", scannedCount: page.scanned, verifiedCount: page.verified, changeCount: page.changed,
       conflictCount: page.conflicts, failedCount: page.failed, apiCallCount: page.apiCalls, regionCode, finishedAt: input.now,

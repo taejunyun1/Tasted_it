@@ -3,7 +3,6 @@ import proj4 from "proj4";
 import { regionFromAddress, type RegionCode } from "../regions/region-pack";
 
 export type { RegionCode };
-export { regionFromAddress };
 
 export const publicDataSources = {
   GENERAL_RESTAURANT: "https://apis.data.go.kr/1741000/general_restaurants/info",
