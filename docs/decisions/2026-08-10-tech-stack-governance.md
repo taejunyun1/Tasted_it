@@ -96,7 +96,7 @@ Re:Taste는 현재 기반 스택을 유지하고 전면 재작성하지 않는�
 
 | 계층 | 기본 기술 | 적용 규칙 |
 |---|---|---|
-| 패키지 관리자 | `pnpm` + `pnpm-lock.yaml` | 다른 패키지 관리자와 lockfile을 추가하지 않는다. Node와 pnpm 버전 고정은 별도 기반 PR로 완료한다. |
+| 패키지 관리자 | `pnpm` + `pnpm-lock.yaml` | 다른 패키지 관리자와 lockfile을 추가하지 않는다. Node는 `.node-version`, pnpm은 `package.json`의 `packageManager`를 따른다. |
 | 언어 | TypeScript 7, `strict`, ES2022 | 새 JavaScript 서버 모듈보다 TypeScript를 사용한다. major 변경은 별도 PR로 검증한다. |
 | 웹 UI·서버 | React 19 + React Router 8 full-stack | 다른 웹 프레임워크, 별도 API 프레임워크 또는 중복 라우터를 추가하지 않는다. |
 | 빌드 | Vite 8 + React Router dev tooling | 별도 bundler를 병행하지 않는다. |
@@ -118,8 +118,8 @@ Re:Taste는 현재 기반 스택을 유지하고 전면 재작성하지 않는�
 | 인증 | 자체 D1 session/token, 이메일 계정, Google OAuth, NAVER OIDC, `jose` | 주 인증 경로와 계정 연결·탈퇴 정책의 사람 결정 전에는 네 번째 인증 방식 또는 새 auth 프레임워크를 추가하지 않는다. |
 | 이메일 | Resend | 개인정보·위탁, rate/quota, 실패 상태, local fake와 운영 승인 필요 |
 | 공공데이터 | data.go.kr 음식점·주차·EV API | 출처·라이선스·정정 책임, fixture, quota, 수동 fallback과 kill switch 필요 |
-| AI | Workers AI 후보 분류 | 핵심 경로 사용 금지. 모델·프롬프트 변경은 고정 회귀 표본, 비용 한도와 수동 검수를 PR에 기록하고 병합 승인 필요 |
-| 예약 작업 | Workers cron 1개에서 여러 maintenance 작업 실행 | 기존 결합 실패를 먼저 분리·관측하기 전에는 같은 `Promise.all`에 새 작업을 추가하지 않는다. |
+| AI | 런타임 호출 없음. 이미지 초점 오프라인 배치(`scripts/visual-focal-points/generate-wai.mjs`)만 사용 | 핵심 경로 사용 금지. 모델·프롬프트 변경은 고정 회귀 표본, 비용 한도와 수동 검수를 PR에 기록하고 병합 승인 필요 |
+| 예약 작업 | Workers cron 2개: maintenance(여러 작업)와 RSI 자검 | maintenance 작업은 `runIsolatedCronTasks`로 격리·계측된다(#812). 새 작업은 §6 게이트를 통과한 뒤 `workers/app.ts`의 `tasks`에 추가한다. |
 | CSV | `csv-parse` 관리자 import | 관리자 전용, 크기 제한, schema 검증과 원자적 처리 유지 |
 | 스타일링 | Tailwind 4 + 전역 CSS + 디자인 토큰 | 기존 화면 유지에는 사용 가능하다. 새 utility 체계·plugin·component kit 추가는 금지하고, 토큰 SSOT와의 통합 방향을 별도 결정한다. |
 | 고급 평가·개인화 | reviewer reliability, similarity, badge, taste graph | 현재 불변식·설명 가능성·운영 지표가 검증되기 전에는 새 알고리즘 계층이나 영속 테이블을 추가하지 않는다. |
@@ -202,7 +202,7 @@ Workers AI, 코스, 주차/EV, 고급 평가 그래프와 추가 인증 공급�
 ## 9. 버전과 의존성 운영
 
 - `pnpm-lock.yaml`을 재현 가능한 설치 기준으로 사용하고 의도하지 않은 lockfile churn을 금지한다.
-- Node와 pnpm 버전이 현재 저장소에 고정되어 있지 않은 것은 재현성 공백이다. Product-ready Stage 1 전에 별도 작은 PR로 고정한다.
+- Node는 `.node-version`, pnpm은 `packageManager`와 `ci.yml`에 고정되어 있다(#807).
 - major 버전 갱신은 기능 변경과 분리한다. 호환성 수정이 필요하면 동일 PR에서 영향 범위를 명시한다.
 - production critical path에 prerelease, 유지 중단, native addon 의존성을 넣지 않는다. 불가피하면 별도 ADR과 제거 기한이 필요하다.
 - 보안 패치는 긴급할 수 있지만 feature branch, 검증, PR과 사람 리뷰 원칙은 유지한다. 실제 긴급 hotfix 예외는 `AGENTS.md`의 명시적 승인 규칙을 따른다.
@@ -252,10 +252,10 @@ React component
 
 | 우선순위 | 후보 | 완료 증거 |
 |---|---|---|
-| P0 | Node·pnpm 버전 고정 | fresh install과 CI가 같은 버전 사용 |
+| P0 | Node·pnpm 버전 고정 | 완료(#807) |
 | P0 | CI 및 local/staging/production test binding 격리 | 운영 ID·실제 공급자 없이 반복 실행 통과 |
-| P0 | 인증 주 경로·탈퇴·복구 ADR | Product/Security/Privacy 사람 결정 |
-| P0 | 외부 공급자 register와 비용·kill switch 표 | NAVER, Resend, data.go.kr, Workers AI 실제 상태 매핑 |
+| P0 | 인증 주 경로·탈퇴·복구 ADR | 현재 상태 기록 완료(#813). `2026-12-21-auth-architecture.md` §5의 사람 결정이 남음 |
+| P0 | 외부 공급자 register와 비용·kill switch 표 | 완료(#810, `docs/operations/external-provider-register.md`) |
 | P1 | CSS/Tailwind 소유권과 수렴 결정 | 토큰 SSOT, 신규 코드 규칙, 제거 또는 제한 계획 |
-| P1 | cron 작업 실패 격리·관측 설계 | 작업별 결과, timeout, 재실행, alert와 비용 증거 |
+| P1 | cron 작업 실패 격리·관측 설계 | 격리와 작업별 결과 로그 완료(#812). timeout·재실행·alert·비용 증거는 남음 |
 | P1 | browser/server dependency·bundle 기준선 | 재현 가능한 측정 명령과 회귀 보고 형식 |

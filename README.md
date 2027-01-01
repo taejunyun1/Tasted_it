@@ -88,14 +88,14 @@ Google Cloud Console의 웹 OAuth 클라이언트에는 다음 주소를 정확�
 
 ```text
 http://localhost:5173
-https://retaste-beta.retaste-beta.workers.dev
+https://retaste.dev
 ```
 
 승인된 리디렉션 URI:
 
 ```text
 http://localhost:5173/auth/google/callback
-https://retaste-beta.retaste-beta.workers.dev/auth/google/callback
+https://retaste.dev/auth/google/callback
 ```
 
 Google 로그인은 `openid email profile` 권한만 사용합니다. 클라이언트 보안 비밀번호, 승인 코드, Google 토큰은 저장소·DB·로그에 남기지 않습니다.
@@ -104,7 +104,7 @@ Google 로그인은 `openid email profile` 권한만 사용합니다. 클라이�
 
 ```text
 http://localhost:5173/auth/naver/callback
-https://retaste-beta.retaste-beta.workers.dev/auth/naver/callback
+https://retaste.dev/auth/naver/callback
 ```
 
 네이버 로그인은 `openid` 권한과 이메일·이름/닉네임만 사용합니다. `NAVER_MAPS_CLIENT_ID`와 로그인 Client ID는 서로 다른 값입니다. 승인 코드, 액세스 토큰, 갱신 토큰은 저장소·DB·로그에 남기지 않습니다. 전체 이용자에게 공개하기 전 네이버 개발자센터 검수를 완료해야 하며, 검수 전에는 등록된 개발 계정으로만 확인합니다.
