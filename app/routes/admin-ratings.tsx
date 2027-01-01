@@ -32,7 +32,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     db.select({ id: places.id, name: places.name }).from(places).orderBy(asc(places.name)).limit(500),
   ]);
   const closedPicks = new Set(picks.filter((pick) => pick.eventType !== "GRANT" && pick.previousEventId).map((pick) => pick.previousEventId));
-  const requestedJobId = new URL(request.url).searchParams.get("jobId");
+  const url = new URL(request.url);
+  const requestedJobId = url.searchParams.get("jobId");
   const foundJob = requestedJobId && requestedJobId.length <= 128
     ? await getRatingJobResult(db, requestedJobId) : null;
   const requestedJob = foundJob ? { ...foundJob, inspectedStatus: inspectedResultStatus(foundJob, now) } : null;
@@ -40,7 +41,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   let integrityError: string | null = null;
   let jobPreview: Awaited<ReturnType<typeof readRatingJobAction>> | null = null;
   let jobPreviewError: string | null = null;
-  const url = new URL(request.url), operationId = url.searchParams.get("operation");
+  const operationId = url.searchParams.get("operation");
   const kind = url.searchParams.get("operationKind");
   if (operationId && isIntegrityKind(kind)) {
     const sessionId = readSessionId(request);

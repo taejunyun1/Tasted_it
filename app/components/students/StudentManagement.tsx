@@ -16,9 +16,9 @@ function invitationState(invite: Result["invitations"][number], asOf: string | n
   if (!asOf) return "발급됨 · 만료 여부 확인 필요";
   return invite.expiresAt <= asOf ? "만료됨" : "발급됨 · 수락 대기";
 }
-export function StudentManagement({ result, feedback, operation, asOf }: { result: Result; feedback?: Feedback; operation?: StudentAdminView | null; asOf?: string }) {
+export function StudentManagement({ result, feedback, operation }: { result: Result; feedback?: Feedback; operation?: StudentAdminView | null }) {
   const [kind, setKind] = useState<TaskKind>("PLACE"); const [copied, setCopied] = useState(false); const [copyFailed, setCopyFailed] = useState(false);
-  const serverTime = asOf ?? result.asOf;
+  const serverTime = result.asOf;
   const [currentTime, setCurrentTime] = useState<string | null>(serverTime ?? null);
   useEffect(() => { setCopied(false); setCopyFailed(false); }, [feedback?.invite?.url]);
   useEffect(() => { setCurrentTime(serverTime ?? new Date().toISOString()); }, [serverTime]);

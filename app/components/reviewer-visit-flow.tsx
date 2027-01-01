@@ -45,8 +45,9 @@ export function ReviewerVisitFlow({ canSubmit = true, historyNextHref = null, hi
   const [golden, setGolden] = useState(false);
   const [goldenReason, setGoldenReason] = useState("");
   const [formError, setFormError] = useState("");
+  const noticeMessage = notice === "review-with-photos-submitted" ? "사진과 리뷰를 검수 요청했어요." : notice === "review-withdrawn" ? "리뷰를 철회했어요." : "리뷰를 검수 요청했어요.";
   const [toast, setToast] = useState<AppToastValue | null>(() => notice
-    ? { kind: "success", message: notice === "review-with-photos-submitted" ? "사진과 리뷰를 검수 요청했어요." : notice === "review-withdrawn" ? "리뷰를 철회했어요." : "리뷰를 검수 요청했어요." }
+    ? { kind: "success", message: noticeMessage }
     : null);
 
   const draft = useReviewerVisitDraft({
@@ -88,7 +89,7 @@ export function ReviewerVisitFlow({ canSubmit = true, historyNextHref = null, hi
 
   useEffect(() => {
     if (!notice) return;
-    setToast({ kind: "success", message: notice === "review-with-photos-submitted" ? "사진과 리뷰를 검수 요청했어요." : notice === "review-withdrawn" ? "리뷰를 철회했어요." : "리뷰를 검수 요청했어요." });
+    setToast({ kind: "success", message: noticeMessage });
   }, [notice]);
 
   useEffect(() => {
@@ -106,14 +107,12 @@ export function ReviewerVisitFlow({ canSubmit = true, historyNextHref = null, hi
 
   function choosePlace(nextPlace: ReviewerPlaceOption) {
     if (nextPlace.placeId === placeId || (pilotPhotoAfterSubmission && nextPlace.isTemporary)) return;
-    if (nextPlace.placeId !== placeId) {
-      setEvaluation(null);
-      replacePhotos([]);
-      setGolden(false);
-      setGoldenReason("");
-      setDraftVersion((value) => value + 1);
-      if (placeId) setToast({ kind: "info", message: "장소를 바꿨어요. 방문 근거와 사진을 다시 확인해 주세요." });
-    }
+    setEvaluation(null);
+    replacePhotos([]);
+    setGolden(false);
+    setGoldenReason("");
+    setDraftVersion((value) => value + 1);
+    if (placeId) setToast({ kind: "info", message: "장소를 바꿨어요. 방문 근거와 사진을 다시 확인해 주세요." });
     setPlaceId(nextPlace.placeId);
     setChosenPlace(nextPlace);
     const primary = categories.find((category) => category.id === nextPlace.categoryId);

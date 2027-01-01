@@ -62,9 +62,9 @@ export async function loader({ request }: Route.LoaderArgs) {
   ]);
   const reviewableNames = new Set(Object.keys(REVIEWER_BADGE_CATALOG));
   const reviewCategories = categoryRows.filter((category) => reviewableNames.has(category.name));
-  const requestedPublishedId = new URL(request.url).searchParams.get("submitted");
+  const requestedPublishedId = search.get("submitted");
   const publishedReviewId = history.some((review) => review.id === requestedPublishedId) ? requestedPublishedId : null;
-  const requestedNotice = new URL(request.url).searchParams.get("notice");
+  const requestedNotice = search.get("notice");
   const notice: "review-submitted" | "review-with-photos-submitted" | "review-updated" | "review-withdrawn" | null = publishedReviewId
     && (requestedNotice === "review-submitted" || requestedNotice === "review-with-photos-submitted" || requestedNotice === "review-updated" || requestedNotice === "review-withdrawn")
     ? requestedNotice

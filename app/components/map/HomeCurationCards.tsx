@@ -64,10 +64,6 @@ export function HomeCurationError({ page, error, pending, onRetry }: HomeCuratio
   return <p className="home-curation-error" role="status">{message} <button type="button" disabled={pending} onClick={onRetry}>다시 시도</button></p>;
 }
 
-function ratingSummary(place: HomeCuratedPlace) {
-  return formatPublicRatingSummary(place);
-}
-
 export function HomeCurationCards({
   page,
   selectedPlaceId,
@@ -96,7 +92,7 @@ export function HomeCurationCards({
           <strong>{place.name}</strong>
           <span className="home-curation-card__facts">
             {place.distanceMeters !== undefined && <span>{formatDistance(place.distanceMeters)}</span>}
-            <span>{ratingSummary(place)}</span>
+            <span>{formatPublicRatingSummary(place)}</span>
           </span>
           <span className="home-curation-card__reasons">
             <small>{SLOT_LABELS[place.slot]}</small>
