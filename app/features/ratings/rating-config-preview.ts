@@ -24,8 +24,6 @@ export const ratingConfigPreviewSchema = z.object({
   }
 });
 
-export type RatingConfigPreviewInput = z.infer<typeof ratingConfigPreviewSchema>;
-
 /** No database or provider access. Every synthetic reviewer has trust and damping 1. */
 export function previewRatingConfig(value: unknown) {
   const input = ratingConfigPreviewSchema.parse(value);

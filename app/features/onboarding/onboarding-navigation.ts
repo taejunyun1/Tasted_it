@@ -7,11 +7,6 @@ import type { OnboardingStep } from "./onboarding";
 export const STEPS: OnboardingStep[] = ["LOCATION", "FOOD", "STYLE", "PREVIEW"];
 export type OnboardingNavigationDirection = "FORWARD" | "BACK";
 
-export function nextOnboardingStep(step: OnboardingStep): OnboardingStep {
-  const index = STEPS.indexOf(step);
-  return STEPS[Math.min(index + 1, STEPS.length - 1)];
-}
-
 export function onboardingNavigation(
   currentStep: OnboardingStep,
   direction: OnboardingNavigationDirection,

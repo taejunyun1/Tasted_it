@@ -14,7 +14,7 @@ export async function listMemberTaste(db: AppDb, userId: string) {
     .innerJoin(placeCategories, and(eq(placeCategories.placeId, places.id), eq(placeCategories.isPrimary, true)))
     .innerJoin(categories, eq(categories.id, placeCategories.categoryId))
     .where(and(eq(savedPlaces.userId, userId), eq(places.status, "PUBLISHED"))).orderBy(desc(savedPlaces.createdAt));
-  const rated = await db.select({ ...fields, value: currentVotes.value, ratedAt: currentVotes.updatedAt }).from(currentVotes)
+  const rated = await db.select({ ...fields, value: currentVotes.value }).from(currentVotes)
     .innerJoin(places, eq(places.id, currentVotes.placeId))
     .innerJoin(placeCategories, and(eq(placeCategories.placeId, places.id), eq(placeCategories.isPrimary, true)))
     .innerJoin(categories, eq(categories.id, placeCategories.categoryId))

@@ -49,9 +49,6 @@ export async function getGuestChoiceMergeState(db: AppDb, request: Request, now:
   ]);
   return saves.length > 0 || badges.length > 0 ? "PENDING" : "NONE";
 }
-export async function hasPendingGuestChoices(db: AppDb, request: Request, now: string) {
-  return await getGuestChoiceMergeState(db, request, now) === "PENDING";
-}
 
 // Bound anonymous write/session churn without retaining the raw client address.
 export async function consumeGuestSaveWriteLimit(db: AppDb, clientAddress: string | null, now: string) {

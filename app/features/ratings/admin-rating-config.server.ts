@@ -40,7 +40,7 @@ export async function readAdminRatingConfig(db: AppDb, now: string) {
   if (fields.some(field => field.matching === false)) warnings.push("SELECTED_POLICY_DIFFERS");
   return {
     checkedAt: now, selectedConfigId: selected?.id ?? null, effectiveVersion: RATING_V2_VERSION,
-    effectivePolicy: RATING_V2_POLICY, fields, warnings, truncated: rows.length > 50,
+    fields, warnings, truncated: rows.length > 50,
     configs: rows.slice(0, 50).map(config => ({
       id: config.id, algorithmVersion: config.algorithmVersion,
       activeFrom: config.activeFrom, activeUntil: config.activeUntil,

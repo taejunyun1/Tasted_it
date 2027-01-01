@@ -514,11 +514,6 @@ export async function listReviewerVisitHistory(
   }));
 }
 
-export type PublicPlaceReviewPhoto = PublishedReviewerPhoto & {
-  reviewerSlug: string;
-  reviewerDisplayName: string;
-};
-
 export async function listPublishedPlaceReviewPhotos(
   db: AppDb,
   placeId: string,

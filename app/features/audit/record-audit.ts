@@ -1,7 +1,6 @@
 import type { AuditArea, AuditFinding, AuditSeverity } from "./record-audit.types";
 
 export { AUDIT_VERSION } from "./record-audit.types";
-export type { AuditArea, AuditFinding, AuditSeverity, RecordAuditReport } from "./record-audit.types";
 
 const EMPTY_SUMMARY: Record<AuditSeverity, number> = {
   CRITICAL: 0,
