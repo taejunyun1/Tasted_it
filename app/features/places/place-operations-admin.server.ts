@@ -96,12 +96,10 @@ export async function listDuplicateOperations(db: AppDb) {
       id: group.id,
       label: group.label,
       count: group.count,
-      targetPlaceId: group.targetPlaceId,
       sourcePlaceIds: group.sourcePlaceIds,
     })),
     revisions: revisions.map((item) => ({
       id: item.id,
-      placeId: item.placeId,
       placeName: names.get(item.placeId) ?? item.placeId,
       action: item.action,
       reason: item.reason,

@@ -19,14 +19,13 @@ export type SafeSameNameMergeGroup = {
   count: number;
   targetPlaceId: string;
   sourcePlaceIds: string[];
-  placeIds: string[];
 };
 
-function normalizeAddress(value: string) {
+export function normalizeAddress(value: string) {
   return value.normalize("NFKC").toLocaleLowerCase("ko-KR").replace(/[^0-9a-z가-힣]/gu, "");
 }
 
-function distanceMeters(left: SameNameMergePlace, right: SameNameMergePlace) {
+export function distanceMeters(left: { latitude: number; longitude: number }, right: { latitude: number; longitude: number }) {
   const radians = Math.PI / 180;
   const latitudeDelta = (right.latitude - left.latitude) * radians;
   const longitudeDelta = (right.longitude - left.longitude) * radians;
@@ -86,7 +85,6 @@ export function buildSafeSameNameMergeGroups(rows: SameNameMergePlace[]): SafeSa
         count: placeIds.length,
         targetPlaceId: target.id,
         sourcePlaceIds: matched.map((place) => place.id),
-        placeIds,
       });
     }
   }

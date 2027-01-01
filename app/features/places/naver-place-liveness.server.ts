@@ -21,10 +21,6 @@ export type NaverPlaceLivenessResult = {
   apiCalls: number;
 };
 
-function regionCodeForAddress(address: string): RegionCode | null {
-  return regionFromAddress(address);
-}
-
 function failureCode(error: unknown) {
   return error instanceof NaverLocalSearchError ? error.code : "NAVER_LOCAL_SEARCH_UNAVAILABLE";
 }
@@ -57,7 +53,7 @@ export async function verifyPlacesLivenessWithNaver(db: AppDb, input: {
   const runId = crypto.randomUUID();
   await db.insert(naverLocalCategoryRuns).values({
     id: runId, mode: "APPLY", scope: "PUBLISHED", status: "RUNNING", requestedLimit: placeIds.length,
-    regionCode: uniqueRunRegion(rows.map((row) => regionCodeForAddress(row.address))),
+    regionCode: uniqueRunRegion(rows.map((row) => regionFromAddress(row.address))),
     startedAt: input.now, createdBy: input.actorUserId ?? null,
   });
 
@@ -72,7 +68,7 @@ export async function verifyPlacesLivenessWithNaver(db: AppDb, input: {
       [code, await getNaverLocalSearchApiCallsToday(db, input.now, code)] as const))) as Record<RegionCode, number>;
     for (const row of rows) {
       scanned += 1;
-      const regionCode = regionCodeForAddress(row.address);
+      const regionCode = regionFromAddress(row.address);
       let status: "MATCHED" | "AMBIGUOUS" | "NOT_FOUND" | "ERROR" = "ERROR";
       let score: number | null = null;
       let evidenceCodes: string[] = [];

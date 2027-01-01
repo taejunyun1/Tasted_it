@@ -45,7 +45,7 @@ export async function snapshotPlaceImport(db: AppDb, rows: unknown): Promise<Imp
     const links = existing ? await db.select().from(placeCategories).where(eq(placeCategories.placeId, existing.id)) : [];
     entries.push({
       row, placeId: existing?.id ?? crypto.randomUUID(),
-      existing: existing ? Object.fromEntries(Object.entries(existing).map(([key, value]) => [key, value])) : null,
+      existing: existing ?? null,
       category: { id: category.id, slug: category.slug, updatedAt: category.updatedAt, isActive: category.isActive },
       links: JSON.stringify(links.sort((a, b) => a.categoryId < b.categoryId ? -1 : a.categoryId > b.categoryId ? 1 : 0).map((link) => [link.categoryId, link.isPrimary ? 1 : 0])),
     });

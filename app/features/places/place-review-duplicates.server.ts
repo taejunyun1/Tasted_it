@@ -6,6 +6,7 @@ import { adminAuditLogs, businessLicenses, placeReviewDuplicateResolutions, plac
 import { classifyChainStore } from "../candidates/chain-store-policy";
 import { REVIEW_BATCH_MAX } from "./place-review-io";
 import { normalizePlaceName } from "./place-name-groups";
+import { distanceMeters, normalizeAddress } from "./place-same-name-merge.server";
 
 const MAX_MATCH_DISTANCE_METERS = 100;
 
@@ -18,19 +19,6 @@ export type ReviewDuplicateCandidate = {
   reason: "SAME_ADDRESS" | "WITHIN_100_METERS";
   decision: "LINK_EXISTING" | "MERGE" | "DISTINCT" | null;
 };
-
-function normalizeAddress(value: string) {
-  return value.normalize("NFKC").toLocaleLowerCase("ko-KR").replace(/[^0-9a-z가-힣]/gu, "");
-}
-
-function distanceMeters(left: { latitude: number; longitude: number }, right: { latitude: number; longitude: number }) {
-  const radians = Math.PI / 180;
-  const latitudeDelta = (right.latitude - left.latitude) * radians;
-  const longitudeDelta = (right.longitude - left.longitude) * radians;
-  const a = Math.sin(latitudeDelta / 2) ** 2
-    + Math.cos(left.latitude * radians) * Math.cos(right.latitude * radians) * Math.sin(longitudeDelta / 2) ** 2;
-  return 6_371_000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
 
 function uniqueIds(ids: string[]) {
   const unique = [...new Set(ids.filter(Boolean))];

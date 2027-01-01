@@ -389,19 +389,11 @@ async function prefetchReviewContext(db: AppDb, workItems: Array<typeof placeRev
     db.select().from(categories),
     openReviewDuplicateCounts(db, workItems.map((item) => item.id)),
   ]);
-  const verificationByLicenseId = new Map<string, typeof naverLocalCategoryVerifications.$inferSelect>();
-  for (const row of verifications) {
-    if (!verificationByLicenseId.has(row.businessLicenseId)) verificationByLicenseId.set(row.businessLicenseId, row);
-  }
-  const livenessByPlaceId = new Map<string, typeof placeLivenessStates.$inferSelect>();
-  for (const row of livenessRows) {
-    if (!livenessByPlaceId.has(row.placeId)) livenessByPlaceId.set(row.placeId, row);
-  }
   return {
     licenseById: new Map(licenses.map((row) => [row.id, row])),
     placeById: new Map(placeRows.map((row) => [row.id, row])),
-    verificationByLicenseId,
-    livenessByPlaceId,
+    verificationByLicenseId: new Map(verifications.map((row) => [row.businessLicenseId, row])),
+    livenessByPlaceId: new Map(livenessRows.map((row) => [row.placeId, row])),
     excludedLicenseIds: new Set(exclusions.map((row) => row.businessLicenseId)),
     categoryById: new Map(categoryRows.map((row) => [row.id, row])),
     activeCategoryLeafIds: getTerminalCategoryIds(categoryRows.filter((row) => row.isActive)),

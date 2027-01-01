@@ -1,5 +1,5 @@
 import type { HomeCurationMode } from "../maps/home-curation-options";
-import { confidenceScore, type HomeCandidateFeatures } from "./home-curation-features";
+import { confidenceScore, fnv1a as stableHash, type HomeCandidateFeatures } from "./home-curation-features";
 import type { HomeLocationSource } from "./home-curation-history.client";
 import { distanceInMeters, type DiscoveryPlace } from "./place-discovery";
 
@@ -41,15 +41,6 @@ const DISTANCE_REASON: Record<HomeLocationSource, string> = {
 };
 
 const GOLDEN_FALLBACK_NOTICE = "현재 주변 Golden Pick이 없어 과거 선정 이력과 평가 기록을 바탕으로 추천합니다.";
-
-function stableHash(value: string) {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
-}
 
 function strongestBadge(features: HomeCandidateFeatures, match: "DIRECT" | "ADJACENT") {
   return features.tasteMatches
