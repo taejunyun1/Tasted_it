@@ -9,7 +9,7 @@ const fields = {
 };
 
 export async function listMemberTaste(db: AppDb, userId: string) {
-  const saved = await db.select({ ...fields, savedAt: savedPlaces.createdAt }).from(savedPlaces)
+  const saved = await db.select(fields).from(savedPlaces)
     .innerJoin(places, eq(places.id, savedPlaces.placeId))
     .innerJoin(placeCategories, and(eq(placeCategories.placeId, places.id), eq(placeCategories.isPrimary, true)))
     .innerJoin(categories, eq(categories.id, placeCategories.categoryId))

@@ -28,7 +28,6 @@ export async function getMemberTasteProfile(db: AppDb, input: {
     badgeId: userTasteBadges.badgeId,
     score: userTasteBadges.score,
     source: userTasteBadges.source,
-    evidenceJson: userTasteBadges.evidenceJson,
   }).from(userTasteBadges).where(and(
     eq(userTasteBadges.userId, input.userId),
     currentTasteSignalCondition(),

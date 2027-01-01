@@ -48,6 +48,5 @@ export async function readAdminRatingConfig(db: AppDb, now: string) {
       versionSupported: config.algorithmVersion === RATING_V2_VERSION,
       policyMatches: POLICY_FIELDS.every(([key]) => config[key] === RATING_V2_POLICY[key]),
     })),
-    activation: "POLICY_REQUIRED" as const,
   };
 }

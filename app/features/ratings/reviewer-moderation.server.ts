@@ -20,7 +20,7 @@ import {
   REVIEWER_PUBLICATION_RULE,
 } from "./reviewer-publication.server";
 import { prepareGoldenPickGrant } from "./golden-pick.server";
-import { reviewerEvaluationToVoteValue } from "./reviewer-visit";
+import { REVIEWER_BADGE_CATALOG, reviewerEvaluationToVoteValue } from "./reviewer-visit";
 import {
   buildReviewerPhotoDeletionPlan,
   recoverPendingReviewerPhotoCleanup,
@@ -277,7 +277,6 @@ export async function editReviewerVisit(
     .from(categories)
     .where(eq(categories.id, row.categoryId))
     .limit(1);
-  const { REVIEWER_BADGE_CATALOG } = await import("./reviewer-visit");
   const allowed =
     REVIEWER_BADGE_CATALOG[
       category?.name as keyof typeof REVIEWER_BADGE_CATALOG
