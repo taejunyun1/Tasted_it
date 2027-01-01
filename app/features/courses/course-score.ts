@@ -4,7 +4,6 @@ import { recommendationRatingScore } from "../places/recommendation-rating";
 import { RATING_V2_POLICY } from "../ratings/rating-v2";
 import { courseCompatibilityV2, hasCourseTraitPairing } from "./course-compatibility-v2";
 import { allowsCourseCandidate, normalizedCourseContext, timeFitScore, type CoursePlaceContextV2 } from "./course-context-v2";
-import type { ResolvedCourseTime } from "./course-options";
 
 const cafeSlugs = new Set(["cafe"]);
 const dessertSlugs = new Set(["dessert", "bakery-detail", "ice-dessert"]);
@@ -108,7 +107,6 @@ export function rankCoursePairsV2(input: {
   mealCategories: string[];
   second: "cafe" | "dessert";
   radiusKm: number;
-  resolvedTime: ResolvedCourseTime;
   timeWasAuto: boolean;
   limit?: number;
 }) {
@@ -139,8 +137,8 @@ export function rankCoursePairsV2(input: {
     const pairDistanceScore = Math.max(0, 100 - (between / 3_000) * 100);
     const userDistanceScore = Math.max(0, 100 - (userToFirstMeters / radiusMeters) * 100);
     const distanceScore = (userDistanceScore + pairDistanceScore) / 2;
-    const timeFit = (timeFitScore(firstContext.availability, input.resolvedTime, { auto: input.timeWasAuto })
-      + timeFitScore(secondContext.availability, input.resolvedTime, { auto: input.timeWasAuto })) / 2;
+    const timeFit = (timeFitScore(firstContext.availability, { auto: input.timeWasAuto })
+      + timeFitScore(secondContext.availability, { auto: input.timeWasAuto })) / 2;
     const compatibility = courseCompatibilityV2(firstContext, secondContext);
     const traitScore = hasCourseTraitPairing(firstContext, secondContext) ? 100 : 0;
     const foodQuality = (quality(first) + quality(second)) / 2;

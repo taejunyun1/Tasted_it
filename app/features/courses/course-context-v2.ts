@@ -18,7 +18,7 @@ export const courseTimeLabels: Record<ResolvedCourseTime, string> = {
   lateNight: "심야",
 };
 
-export function timeFitScore(availability: OperatingAvailability, requestedTime: ResolvedCourseTime, options: { auto: boolean }) {
+export function timeFitScore(availability: OperatingAvailability, options: { auto: boolean }) {
   if (availability === "CLOSED") return 0;
   const availabilityScore = availability === "OPEN" ? 1 : 0.45;
   return availabilityScore * (options.auto ? 0.8 : 1);

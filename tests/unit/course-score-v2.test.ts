@@ -15,7 +15,7 @@ describe("course score v2", () => {
     const ranked = rankCoursePairsV2({
       places: [goodMeal, nearMeal, cafe],
       contexts: new Map([["good", context("grill", "OPEN", ["soloFriendly"])], ["near", context("grill", "UNKNOWN")], ["cafe", context("cafe", "OPEN", ["dessert"])] ]),
-      center: { latitude: 35.15, longitude: 126.85 }, mealCategories: ["grill"], second: "cafe", radiusKm: 3, resolvedTime: "dinner", timeWasAuto: false,
+      center: { latitude: 35.15, longitude: 126.85 }, mealCategories: ["grill"], second: "cafe", radiusKm: 3, timeWasAuto: false,
     });
     expect(ranked[0]?.first.id).toBe("good");
     expect(ranked[0]?.badges).toContain("기록상 두 곳 모두 영업시간");
@@ -28,7 +28,7 @@ describe("course score v2", () => {
     const ranked = rankCoursePairsV2({
       places: [meal, closedCafe, unknownCafe],
       contexts: new Map([["meal", context("grill", "OPEN")], ["closed", context("cafe", "CLOSED")], ["unknown", context("cafe", "UNKNOWN")]]),
-      center: { latitude: 35.15, longitude: 126.85 }, mealCategories: [], second: "cafe", radiusKm: 3, resolvedTime: "dinner", timeWasAuto: true,
+      center: { latitude: 35.15, longitude: 126.85 }, mealCategories: [], second: "cafe", radiusKm: 3, timeWasAuto: true,
     });
     expect(ranked).toHaveLength(1);
     expect(ranked[0]?.second.id).toBe("unknown");
