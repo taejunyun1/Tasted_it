@@ -4,8 +4,8 @@ import { allowsCourseCandidate, timeFitScore } from "../../app/features/courses/
 describe("course context v2", () => {
   it("rejects known-closed places while penalizing unknown hours", () => {
     expect(allowsCourseCandidate({ primaryCategorySlug: "grill", secondaryCategorySlugs: [], traits: [], availability: "CLOSED" })).toBe(false);
-    expect(timeFitScore("OPEN", "dinner", { auto: false })).toBe(1);
-    expect(timeFitScore("UNKNOWN", "dinner", { auto: false })).toBe(0.45);
-    expect(timeFitScore("UNKNOWN", "dinner", { auto: true })).toBeCloseTo(0.36);
+    expect(timeFitScore("OPEN", { auto: false })).toBe(1);
+    expect(timeFitScore("UNKNOWN", { auto: false })).toBe(0.45);
+    expect(timeFitScore("UNKNOWN", { auto: true })).toBeCloseTo(0.36);
   });
 });

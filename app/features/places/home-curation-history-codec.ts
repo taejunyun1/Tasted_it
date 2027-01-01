@@ -13,11 +13,11 @@ export type HomeRecommendationHistory = {
   previousIds: string[];
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isHomeCurationMode(value: unknown): value is HomeCurationMode {
+export function isHomeCurationMode(value: unknown): value is HomeCurationMode {
   return value === "now" || value === "taste" || value === "time" || value === "golden" || value === "discovery";
 }
 

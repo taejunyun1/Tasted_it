@@ -108,7 +108,6 @@ const specificCategoryMappings: ReadonlyArray<readonly [RegExp, string]> = [
   [/비건|채식/, "vegan"],
 ];
 
-const broadCategoryPattern = /(?:^|>)\s*(?:음식점|한식|양식|일식|중식|카페|주점)\s*(?:>|$)/;
 const broadCategoryLeafPattern = /^(?:음식점|한식|양식|일식|중식|카페|주점|카페\s*[·,/]\s*디저트)$/;
 
 function normalizeForComparison(value: string) {
@@ -149,7 +148,6 @@ function mapCategory(category: string, terminalSlugs: Set<string>): CategoryMapp
   if (broadCategoryLeafPattern.test(leaf)) return null;
   const matched = specificCategoryMappings.find(([pattern, slug]) => pattern.test(leaf) && terminalSlugs.has(slug));
   if (matched) return { slug: matched[1], specificityScore: 20 };
-  if (broadCategoryPattern.test(category)) return null;
   return null;
 }
 

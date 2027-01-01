@@ -32,7 +32,6 @@ export async function listLivenessOperations(db: AppDb, rawFilter: string | null
       placeId: placeLivenessStates.placeId,
       placeName: places.name,
       status: placeLivenessStates.status,
-      kakaoStatus: placeLivenessStates.kakaoStatus,
       naverStatus: placeLivenessStates.naverStatus,
       naverMatchScore: placeLivenessStates.naverMatchScore,
       naverEvidenceCodesJson: placeLivenessStates.naverEvidenceCodesJson,
@@ -88,7 +87,6 @@ export async function listDuplicateOperations(db: AppDb) {
       action: placeRevisions.action,
       reason: placeRevisions.reason,
       createdAt: placeRevisions.createdAt,
-      beforeJson: placeRevisions.beforeJson,
     }).from(placeRevisions).orderBy(desc(placeRevisions.createdAt)).limit(100),
   ]);
   const names = new Map(placeRows.map((place) => [place.id, place.name]));
@@ -98,17 +96,14 @@ export async function listDuplicateOperations(db: AppDb) {
       id: group.id,
       label: group.label,
       count: group.count,
-      targetPlaceId: group.targetPlaceId,
       sourcePlaceIds: group.sourcePlaceIds,
     })),
     revisions: revisions.map((item) => ({
       id: item.id,
-      placeId: item.placeId,
       placeName: names.get(item.placeId) ?? item.placeId,
       action: item.action,
       reason: item.reason,
       createdAt: item.createdAt,
-      restorable: Boolean(item.beforeJson),
     })),
   };
 }

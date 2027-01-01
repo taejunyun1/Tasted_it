@@ -1,15 +1,15 @@
 import type { HomeCurationPage } from "./home-curation";
 import {
   emptyHomeRecommendationHistory,
+  isHomeCurationMode,
+  isRecord,
   normalizeHomeRecommendationHistory,
   type HomeRecommendationHistory,
 } from "./home-curation-history-codec";
 
 export {
   decodeHomeRecommendationHistory,
-  emptyHomeRecommendationHistory,
   encodeHomeRecommendationHistory,
-  normalizeHomeRecommendationHistory,
 } from "./home-curation-history-codec";
 export type {
   HomeLocationSource,
@@ -25,14 +25,6 @@ type StoredRecommendation = {
   firstPlaceId: string | null;
   shownAt: string;
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isHomeCurationMode(value: unknown): value is HomeCurationPage["mode"] {
-  return value === "now" || value === "taste" || value === "time" || value === "golden" || value === "discovery";
-}
 
 function storedRecommendationsFrom(value: unknown): StoredRecommendation[] {
   if (!Array.isArray(value)) return [];

@@ -2,7 +2,7 @@ import { and, asc, eq, gt, inArray, lte, ne, sql } from "drizzle-orm";
 import type { AppDb } from "../../db/client.server";
 import { loadInD1Chunks } from "../../db/d1-query-chunks";
 import { adminAuditLogs, reviewerPhotoCleanupGuards, reviewerPhotoCleanupJobs, reviewerVisitPhotos, reviewerVisitReviews } from "../../db/schema";
-import { deleteReviewerPhotoObjects, type PhotoObjectStore, type ReviewerPhotoStorageCode } from "./reviewer-photo.server";
+import { deleteReviewerPhotoObjects, type PhotoObjectStore } from "./reviewer-photo.server";
 
 const DELETE_PAGE_SIZE = 100;
 const CLEANUP_PAGE_SIZE = 25;
@@ -10,7 +10,6 @@ const CLEANUP_RETRY_DELAY_MS = 60 * 60 * 1000;
 const CLEANUP_LEASE_MS = 10 * 60 * 1000;
 type DeletionObjectStore = Pick<PhotoObjectStore, "delete">;
 export type ReviewerPhotoDeletionResult = { deleted: number };
-export type ReviewerPhotoDeletionErrorCode = ReviewerPhotoStorageCode;
 export type ReviewerPhotoCleanupRecoveryResult = { deleted: number; pending: number; failed: number };
 
 export function parsePlannedObjectKeys(reviewId: string, value: string, maximum = DELETE_PAGE_SIZE) {

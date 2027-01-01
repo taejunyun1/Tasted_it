@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createDb } from "../../db/client.server";
 import { privacyRequests, users } from "../../db/schema";

@@ -74,8 +74,8 @@ export default function CategoryMap({ loaderData }: Route.ComponentProps) {
   const viewer = useMapViewerKey();
   // The first guest save can replace the viewer's map while the same detail stays open.
   const detailOpener = useRef<DetailOpener | null>(null);
-  return <MapReadBoundary<Awaited<ReturnType<typeof loader>>> incoming={loaderData} scope={`category:${viewer ?? "guest"}`}>
-    {(data) => <CategoryMapView key={viewer ?? "guest"} loaderData={data} detailOpener={detailOpener} />}
+  return <MapReadBoundary<Awaited<ReturnType<typeof loader>>> incoming={loaderData} scope={`category:${viewer}`}>
+    {(data) => <CategoryMapView key={viewer} loaderData={data} detailOpener={detailOpener} />}
   </MapReadBoundary>;
 }
 

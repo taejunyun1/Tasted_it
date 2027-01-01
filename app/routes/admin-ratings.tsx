@@ -32,7 +32,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     db.select({ id: places.id, name: places.name }).from(places).orderBy(asc(places.name)).limit(500),
   ]);
   const closedPicks = new Set(picks.filter((pick) => pick.eventType !== "GRANT" && pick.previousEventId).map((pick) => pick.previousEventId));
-  const requestedJobId = new URL(request.url).searchParams.get("jobId");
+  const url = new URL(request.url);
+  const requestedJobId = url.searchParams.get("jobId");
   const foundJob = requestedJobId && requestedJobId.length <= 128
     ? await getRatingJobResult(db, requestedJobId) : null;
   const requestedJob = foundJob ? { ...foundJob, inspectedStatus: inspectedResultStatus(foundJob, now) } : null;
@@ -40,7 +41,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   let integrityError: string | null = null;
   let jobPreview: Awaited<ReturnType<typeof readRatingJobAction>> | null = null;
   let jobPreviewError: string | null = null;
-  const url = new URL(request.url), operationId = url.searchParams.get("operation");
+  const operationId = url.searchParams.get("operation");
   const kind = url.searchParams.get("operationKind");
   if (operationId && isIntegrityKind(kind)) {
     const sessionId = readSessionId(request);
@@ -81,7 +82,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 export async function action({ request }: Route.ActionArgs) {
   if (!isSameOriginMutation(request)) throw new Response("이 요청은 현재 서비스에서 다시 실행해 주세요.", { status: 403, statusText: "FORBIDDEN" });
   const admin = await requireAdmin(request); const form = await request.formData(); const intent = String(form.get("intent") ?? "");
-  const db = createDb(env.DB); const now = new Date().toISOString();
+  const now = new Date().toISOString();
   if (intent === "prepare-rating-job" || intent === "confirm-rating-job") {
     const sessionId = readSessionId(request);
     if (!sessionId) throw new Response("세션을 확인해 주세요.", { status: 401 });

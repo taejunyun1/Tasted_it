@@ -39,7 +39,6 @@ export type RegionPack = {
   defaultCenter: GeoCenter;
   defaultBbox: Bbox;
   districtSet: ReadonlySet<string>;
-  publicDataAddressPrefix: string;
   slugPrefix: string;
   evZcode: "29" | "46";
   naverDailyBudget: number;
@@ -73,7 +72,6 @@ const GWANGJU_PACK = {
   defaultCenter: LAUNCH_DEFAULT_CENTER,
   defaultBbox: LAUNCH_DEFAULT_BBOX,
   districtSet: prefixedDistrictSet("GWANGJU", GWANGJU_DISTRICT_NAMES),
-  publicDataAddressPrefix: LAUNCH_PUBLIC_DATA_ADDRESS_PREFIX,
   slugPrefix: "",
   evZcode: "29",
   naverDailyBudget: LAUNCH_NAVER_DAILY_BUDGET_PER_PACK,
@@ -87,7 +85,6 @@ const JEONNAM_PACK = {
   defaultCenter: LAUNCH_DEFAULT_CENTER,
   defaultBbox: LAUNCH_DEFAULT_BBOX,
   districtSet: prefixedDistrictSet("JEONNAM", JEONNAM_DISTRICT_NAMES),
-  publicDataAddressPrefix: LAUNCH_PUBLIC_DATA_ADDRESS_PREFIX,
   slugPrefix: "",
   evZcode: "46",
   naverDailyBudget: LAUNCH_NAVER_DAILY_BUDGET_PER_PACK,

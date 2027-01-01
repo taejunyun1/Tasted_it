@@ -157,10 +157,6 @@ export async function invalidateVoteEvent(db: AppDb, input: {
   }
 }
 
-export async function listIntegrityCases(db: AppDb, status?: CaseStatus) {
-  return db.select().from(integrityCases).where(status ? eq(integrityCases.status, status) : undefined);
-}
-
 // These snapshots are private server-side operation payloads. The confirmation
 // route posts only the operation ID; B02 applies these checks and writes together.
 export async function snapshotIntegrityTransition(db: AppDb, input: {
@@ -181,7 +177,6 @@ function caseRevision(item: IntegrityCase) {
   return { id: item.id, status: item.status, updatedAt: item.updatedAt, evidenceJson: item.evidenceJson, subjectType: item.subjectType, subjectId: item.subjectId };
 }
 
-export type IntegrityTransitionSnapshot = Awaited<ReturnType<typeof snapshotIntegrityTransition>>;
 export function buildIntegrityTransitionBatch(database: D1Database, operationId: string, value: unknown, actorUserId: string, now: string) {
   const snapshot = transitionSnapshotSchema.parse(value);
   const { item, status, reason } = snapshot;
@@ -213,7 +208,6 @@ export async function snapshotVoteInvalidation(db: AppDb, input: {
   return { version: 1 as const, item: caseRevision(item), event: { id: event.id, userId: event.userId, placeId: event.placeId }, configId: config.id, reason };
 }
 
-export type VoteInvalidationSnapshot = Awaited<ReturnType<typeof snapshotVoteInvalidation>>;
 export function buildVoteInvalidationBatch(database: D1Database, operationId: string, value: unknown, actorUserId: string, now: string) {
   const snapshot = invalidationSnapshotSchema.parse(value);
   const { item, event, configId, reason } = snapshot;

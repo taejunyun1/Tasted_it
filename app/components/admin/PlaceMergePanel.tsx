@@ -1,15 +1,13 @@
 import { Form } from "react-router";
 
 type MergePlace = { id: string; name: string; address: string; status: "DRAFT" | "PUBLISHED" | "HIDDEN" };
-type SafeGroup = { id: string; label: string; count: number; targetPlaceId: string; sourcePlaceIds: string[] };
+type SafeGroup = { id: string; label: string; count: number; sourcePlaceIds: string[] };
 type RevisionRow = {
   id: string;
-  placeId: string;
   placeName: string;
   action: string;
   reason: string;
   createdAt: string;
-  restorable: boolean;
 };
 
 export function PlaceMergePanel({

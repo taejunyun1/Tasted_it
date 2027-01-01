@@ -105,16 +105,14 @@ export async function recommendParkingForCourse(db: AppDb, input: ParkingCourseI
     warnings: separate.totalFee == null ? ["FEE_UNKNOWN"] : [],
   } : null;
   let recommendedMode: "SHARED" | "SEPARATE" | "BOTH_SIMILAR" | null = sharedResult ? "SHARED" : separateResult ? "SEPARATE" : null;
-  let modeScores: ReturnType<typeof compareParkingModes> | null = null;
   if (sharedResult && separateResult) {
-    modeScores = compareParkingModes(
+    recommendedMode = compareParkingModes(
       { mode: "SHARED", totalWalkingMeters: sharedResult.totalWalkingMeters, totalMinutes: sharedResult.totalMinutes, totalFee: sharedResult.totalFee, parkingOverheadMinutes: 0 },
       { mode: "SEPARATE", totalWalkingMeters: separateResult.totalWalkingMeters, totalMinutes: separateResult.totalMinutes, totalFee: separateResult.totalFee, parkingOverheadMinutes: 7 },
       { weather: input.weather, childAccompanied: input.childAccompanied, totalStayMinutes: input.firstStayMinutes + input.secondStayMinutes },
-    );
-    recommendedMode = modeScores.recommendedMode;
+    ).recommendedMode;
   }
   if (input.parkingMode === "shared" && sharedResult) recommendedMode = "SHARED";
   if (input.parkingMode === "separate" && separateResult) recommendedMode = "SEPARATE";
-  return { ...base, status: "READY" as const, shared: sharedResult, separate: separateResult, recommendedMode, modeScores, warnings: [] as string[] };
+  return { ...base, status: "READY" as const, shared: sharedResult, separate: separateResult, recommendedMode, warnings: [] as string[] };
 }

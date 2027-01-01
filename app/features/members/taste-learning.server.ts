@@ -1,4 +1,3 @@
-import type { BatchItem } from "drizzle-orm/batch";
 import { and, eq, notInArray, sql } from "drizzle-orm";
 
 import type { AppDb } from "../../db/client.server";
@@ -60,16 +59,6 @@ export async function recordRecommendationFeedback(db: AppDb, input: {
       updatedAt: input.now,
     },
   });
-}
-
-export async function clearRecommendationFeedback(db: AppDb, input: {
-  userId: string;
-  placeId: string;
-}): Promise<void> {
-  await db.delete(recommendationFeedback).where(and(
-    eq(recommendationFeedback.userId, input.userId),
-    eq(recommendationFeedback.placeId, input.placeId),
-  ));
 }
 
 function applyFoodPenalties(inferred: TasteBadgeScore[], foodBadgeIds: string[], penalty: number) {
@@ -186,7 +175,5 @@ export async function refreshInferredTasteSignals(
     },
   }));
 
-  const statements: BatchItem<"sqlite">[] = [claimVersion, deleteStaleInferred, ...upserts];
-  const [first, ...rest] = statements;
-  await db.batch([first, ...rest]);
+  await db.batch([claimVersion, deleteStaleInferred, ...upserts]);
 }

@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppDb } from "../../db/client.server";
 import { studentSeats, studentTaskRevisions, studentTasks, users } from "../../db/schema";

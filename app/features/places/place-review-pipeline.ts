@@ -7,7 +7,6 @@ export const reviewStages = [
 ] as const;
 
 export type ReviewStage = (typeof reviewStages)[number];
-export type ReviewStatus = "ACTIVE" | "ON_HOLD" | "COMPLETED" | "EXCLUDED";
 export type NaverReviewDecision = "VERIFIED" | "MATCHED" | "MANUAL_OVERRIDE" | "AMBIGUOUS" | "NOT_FOUND" | "FAILED";
 export type ReviewBlockCode =
   | "SOURCE_NOT_READY"
@@ -94,9 +93,6 @@ export function evaluateReviewAdvance(stage: ReviewStage, evidence: ReviewGateEv
   }
 
   if (stage === "DUPLICATE_REVIEW") {
-    if (evidence.activeExclusion) {
-      return { ok: false, code: "ACTIVE_EXCLUSION" };
-    }
     return evidence.openDuplicateCount === 0
       ? { ok: true, nextStage: "FINAL_APPROVAL" }
       : { ok: false, code: "DUPLICATE_REVIEW_REQUIRED" };

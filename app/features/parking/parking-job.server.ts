@@ -1,7 +1,7 @@
 import { and, desc, eq, getTableColumns, getTableName, sql } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { AppDb } from "../../db/client.server";
-import { parkingDataSnapshots, parkingSyncRuns } from "../../db/schema";
+import { parkingSyncRuns } from "../../db/schema";
 
 export const PARKING_JOB_MAX_ATTEMPTS = 3;
 export const PARKING_JOB_LEASE_MS = 10 * 60 * 1000;

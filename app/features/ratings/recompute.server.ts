@@ -97,7 +97,7 @@ export async function enqueueRatingRecompute(
   ]);
   const existing = winners[0];
   if (!existing) throw new Error("RATING_CONFIG_CHANGED");
-  if (!existing || existing.placeId !== input.placeId || existing.configId !== config.id)
+  if (existing.placeId !== input.placeId || existing.configId !== config.id)
     throw new Error("RATING_JOB_SCOPE_MISMATCH");
   return existing;
 }

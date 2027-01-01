@@ -8,7 +8,7 @@ import { assertNaverLocalSearchEnabled, createNaverLocalSearchAdapter, NaverLoca
 import { INTERNAL_OPS_TOKEN_HEADER } from "./intake-naver-verification.server";
 import { rsiTokensMatch } from "./rsi-self-check.server";
 import { searchKakaoPlaces, searchKakaoPlacesByCategory, searchKakaoBlogPosts, searchKakaoCafePosts, searchKakaoVclipPosts, searchKakaoImagePosts, KakaoLocalError, type KakaoBlogCandidate, type KakaoImageCandidate, type KakaoPlaceCandidate, type KakaoPlaceSearchResult } from "../places/kakao-local.server";
-import { createNaverBlogSearchAdapter, type NaverBlogCandidate, type NaverBlogSearch } from "../candidates/naver-blog-search.server";
+import { blogQueryAddressTokens, createNaverBlogSearchAdapter, type NaverBlogCandidate, type NaverBlogSearch } from "../candidates/naver-blog-search.server";
 import { normalizeLivenessName, sameLivenessName } from "../places/place-liveness";
 import { normalizePlaceIdentity, distanceMeters } from "../places/place-duplicate-policy";
 
@@ -161,7 +161,7 @@ function hasPriorExactVerification(row: DiscoveryRow) {
   return name && location;
 }
 
-function baseItem(row: DiscoveryRow, provider: "NAVER" | "KAKAO"): VisualSourceDiscoveryItem {
+function baseItem(row: Pick<VisualSourceDiscoveryItem, "placeId" | "businessLicenseId" | "placeName" | "placeAddress">, provider: "NAVER" | "KAKAO"): VisualSourceDiscoveryItem {
   return {
     placeId: row.placeId,
     businessLicenseId: row.businessLicenseId,
@@ -336,22 +336,16 @@ function canonicalNaverBlogPostUrl(value: string) {
   }
 }
 
-function visualBlogAddressTokens(address: string) {
-  const tokens = address.trim().split(/[\s,]+/u).filter(Boolean);
-  // Bloggers rarely write the merged top-level administrative token (전남광주통합특별시 등); drop it for recall.
-  return tokens.length > 1 && /(?:특별자치시|특별자치도|특별시|광역시|도)$/u.test(tokens[0]!) ? tokens.slice(1) : tokens;
-}
-
 // City/district/neighborhood tokens only — road and number tokens belong to the road evidence part,
 // and including them in the region portion duplicates terms in the AND-query.
 function visualBlogRegionTokens(address: string) {
-  return visualBlogAddressTokens(address).filter((token) => !/(?:로|길)$/u.test(token) && !/^\d/u.test(token)).slice(0, 2);
+  return blogQueryAddressTokens(address).filter((token) => !/(?:로|길)$/u.test(token) && !/^\d/u.test(token)).slice(0, 2);
 }
 
 function visualBlogQuery(businessName: string, address: string) {
   const road = address.match(/([가-힣A-Za-z0-9]+(?:로|길)\s*\d+(?:-\d+)?)/u)?.[1]?.replace(/\s+/g, " ");
   const region = visualBlogRegionTokens(address).join(" ");
-  const fallback = visualBlogAddressTokens(address).slice(1, 3).join(" ");
+  const fallback = blogQueryAddressTokens(address).slice(1, 3).join(" ");
   return `${businessName.trim()} ${region} ${road ?? fallback}`.replace(/\s+/g, " ").trim();
 }
 
@@ -765,24 +759,7 @@ export async function runVisualSourceDiscovery(db: AppDb, input: VisualSourceDis
   for (const placeId of placeIds) {
     const row = byPlace.get(placeId);
     if (!row) {
-      results.push({
-        placeId,
-        businessLicenseId: null,
-        status: "INELIGIBLE",
-        reasonCode: "PLACE_OR_LICENSE_LINK_MISSING",
-        placeName: "",
-        placeAddress: "",
-        naverName: null,
-        naverAddress: null,
-        naverCategory: null,
-        naverPlaceId: null,
-        photoUrl: null,
-        evidenceCodes: [],
-        errorCode: null,
-        provider,
-        kakaoPlaceId: null,
-        reviewCandidates: [],
-      });
+      results.push({ ...baseItem({ placeId, businessLicenseId: null, placeName: "", placeAddress: "" }, provider), reasonCode: "PLACE_OR_LICENSE_LINK_MISSING" });
       continue;
     }
     const item = baseItem(row, provider);

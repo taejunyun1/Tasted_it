@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Route } from "./+types/guest-saves-resource";
 import { createDb } from "../db/client.server";
-import { guestTasteSessions, places } from "../db/schema";
+import { places } from "../db/schema";
 import { getOptionalUser } from "../features/auth/session.server";
 import { readBoundedBody } from "../features/http/bounded-body";
 import { isSameOriginMutation } from "../features/http/same-origin";

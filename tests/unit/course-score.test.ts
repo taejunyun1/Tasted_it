@@ -56,7 +56,7 @@ describe.each([
   {
     name: "contextual courses",
     rank: (input: Parameters<typeof rankCoursePairs>[0]) => rankCoursePairsV2({
-      ...input, contexts: new Map(), resolvedTime: "dinner", timeWasAuto: false,
+      ...input, contexts: new Map(), timeWasAuto: false,
     }),
   },
 ])("$name rating quality", ({ rank }) => {

@@ -389,19 +389,11 @@ async function prefetchReviewContext(db: AppDb, workItems: Array<typeof placeRev
     db.select().from(categories),
     openReviewDuplicateCounts(db, workItems.map((item) => item.id)),
   ]);
-  const verificationByLicenseId = new Map<string, typeof naverLocalCategoryVerifications.$inferSelect>();
-  for (const row of verifications) {
-    if (!verificationByLicenseId.has(row.businessLicenseId)) verificationByLicenseId.set(row.businessLicenseId, row);
-  }
-  const livenessByPlaceId = new Map<string, typeof placeLivenessStates.$inferSelect>();
-  for (const row of livenessRows) {
-    if (!livenessByPlaceId.has(row.placeId)) livenessByPlaceId.set(row.placeId, row);
-  }
   return {
     licenseById: new Map(licenses.map((row) => [row.id, row])),
     placeById: new Map(placeRows.map((row) => [row.id, row])),
-    verificationByLicenseId,
-    livenessByPlaceId,
+    verificationByLicenseId: new Map(verifications.map((row) => [row.businessLicenseId, row])),
+    livenessByPlaceId: new Map(livenessRows.map((row) => [row.placeId, row])),
     excludedLicenseIds: new Set(exclusions.map((row) => row.businessLicenseId)),
     categoryById: new Map(categoryRows.map((row) => [row.id, row])),
     activeCategoryLeafIds: getTerminalCategoryIds(categoryRows.filter((row) => row.isActive)),
@@ -496,7 +488,6 @@ async function applyStoredLeafCategoryPrefetched(
 /** Lazily-built write pair for one state change; the audit runs only when the
  * conditional update changed a row (checked after the batched phase). */
 type SweepWriteOp = {
-  workItemId: string;
   update: BatchItem<"sqlite">;
   audit: BatchItem<"sqlite"> | null;
   advance: boolean;
@@ -622,7 +613,7 @@ async function planWorkItemAdvance(
       // Same write shape as enforceReviewDiningExclusion, deferred into the sweep batch.
       const note = [...dining.decision.reasons.map((reason) => diningReasonLabels[reason]), ...dining.decision.matchedRules].join(" · ");
       ops.push({
-        workItemId: workItem.id, advance: false, resultIndex: flatOps.length,
+        advance: false, resultIndex: flatOps.length,
         update: db.update(placeReviewWorkItems).set({ status: "EXCLUDED", holdCode: "AUTO_LOCAL_DINING_EXCLUSION", holdNote: note,
           stageVersion: current.stageVersion + 1, lastTransitionBy: input.actorUserId, lastTransitionAt: input.now, updatedAt: input.now })
           .where(and(eq(placeReviewWorkItems.id, current.id), eq(placeReviewWorkItems.status, "ACTIVE"), eq(placeReviewWorkItems.stageVersion, current.stageVersion), isNull(placeReviewWorkItems.claimToken)))
@@ -640,7 +631,7 @@ async function planWorkItemAdvance(
       ? candidateNaver.mappedCategoryId : null;
     if (leafCategoryId) {
       ops.push({
-        workItemId: workItem.id, advance: false, resultIndex: flatOps.length,
+        advance: false, resultIndex: flatOps.length,
         update: db.update(placeReviewWorkItems).set({ selectedCategoryId: leafCategoryId, categoryOverrideReason: null, updatedAt: input.now, stageVersion: current.stageVersion + 1 })
           .where(and(eq(placeReviewWorkItems.id, current.id), eq(placeReviewWorkItems.stage, current.stage), eq(placeReviewWorkItems.stageVersion, current.stageVersion), eq(placeReviewWorkItems.status, "ACTIVE")))
           .returning({ id: placeReviewWorkItems.id }),
@@ -658,7 +649,7 @@ async function planWorkItemAdvance(
       return { ops, fallbackSkip: evaluation.code };
     }
     ops.push({
-      workItemId: workItem.id, advance: true, resultIndex: flatOps.length,
+      advance: true, resultIndex: flatOps.length,
       update: db.update(placeReviewWorkItems).set({ stage: evaluation.nextStage, stageVersion: current.stageVersion + 1,
         manualEvidenceReason: current.manualEvidenceReason, lastTransitionBy: input.actorUserId, lastTransitionAt: input.now, updatedAt: input.now })
         .where(and(eq(placeReviewWorkItems.id, current.id), eq(placeReviewWorkItems.stage, current.stage), eq(placeReviewWorkItems.stageVersion, current.stageVersion), eq(placeReviewWorkItems.status, "ACTIVE")))

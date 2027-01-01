@@ -80,7 +80,7 @@ export function PlaceReviewPipeline({ query, page, counts, categories, duplicate
   const selectedReviewRows = useMemo(() => page.rows.filter((row) => selectedSet.has(row.workItemId)), [page.rows, selectedSet]);
   const canConfirmLocalDining = selectedReviewRows.length === 1 && selectedReviewRows[0]?.diningStatus === "REVIEW";
   const duplicatesByWorkItem = useMemo(() => duplicateCandidates.reduce<Record<string, ReviewDuplicateCandidate[]>>((groups, candidate) => {
-    groups[candidate.workItemId] = [...(groups[candidate.workItemId] ?? []), candidate];
+    (groups[candidate.workItemId] ??= []).push(candidate);
     return groups;
   }, {}), [duplicateCandidates]);
   const pageKey = `${query.step}:${query.page}:${query.pageSize}:${query.status ?? ""}:${query.region ?? ""}:${query.query}`;

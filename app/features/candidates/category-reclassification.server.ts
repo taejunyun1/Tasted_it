@@ -68,6 +68,7 @@ function decideReclassification(
   },
 ): ReclassificationWorkItem {
   const { categoryBySlug, terminalCategoryIds } = context;
+  const subject = { placeId: row.placeId, businessLicenseId: row.businessLicenseId, fromCategoryId: row.fromCategoryId, fromSlug: row.fromSlug };
   const dining = classifyLocalDining({ businessName: row.businessName, businessSubtype: row.businessSubtype, sourceType: row.sourceType });
   const overridden = row.exclusionStatus === "OVERRIDDEN";
   if (dining.decision === "EXCLUDE" && !overridden) {
@@ -82,10 +83,7 @@ function decideReclassification(
       : dining.matchedRules.join("|");
     if (row.exclusionStatus === "ACTIVE") {
       return {
-        placeId: row.placeId,
-        businessLicenseId: row.businessLicenseId,
-        fromCategoryId: row.fromCategoryId,
-        fromSlug: row.fromSlug,
+        ...subject,
         toSlug: null,
         toCategoryId: null,
         exclusionCategory,
@@ -95,10 +93,7 @@ function decideReclassification(
       };
     }
     return {
-      placeId: row.placeId,
-      businessLicenseId: row.businessLicenseId,
-      fromCategoryId: row.fromCategoryId,
-      fromSlug: row.fromSlug,
+      ...subject,
       toSlug: null,
       toCategoryId: null,
       exclusionCategory,
@@ -116,10 +111,7 @@ function decideReclassification(
   const toCategory = categoryBySlug.get(classification.categorySlug);
   if (classification.confidence === "CONFLICT" || !toCategory || !terminalCategoryIds.has(toCategory.id)) {
     return {
-      placeId: row.placeId,
-      businessLicenseId: row.businessLicenseId,
-      fromCategoryId: row.fromCategoryId,
-      fromSlug: row.fromSlug,
+      ...subject,
       toSlug: classification.categorySlug,
       toCategoryId: toCategory?.id ?? null,
       exclusionCategory: null,
@@ -130,10 +122,7 @@ function decideReclassification(
   }
   if (row.fromSlug === classification.categorySlug) {
     return {
-      placeId: row.placeId,
-      businessLicenseId: row.businessLicenseId,
-      fromCategoryId: row.fromCategoryId,
-      fromSlug: row.fromSlug,
+      ...subject,
       toSlug: classification.categorySlug,
       toCategoryId: toCategory.id,
       exclusionCategory: null,
@@ -143,10 +132,7 @@ function decideReclassification(
     };
   }
   return {
-    placeId: row.placeId,
-    businessLicenseId: row.businessLicenseId,
-    fromCategoryId: row.fromCategoryId,
-    fromSlug: row.fromSlug,
+    ...subject,
     toSlug: classification.categorySlug,
     toCategoryId: toCategory.id,
     exclusionCategory: null,
@@ -167,7 +153,6 @@ async function getReclassificationWork(db: AppDb, input: { afterPlaceId: string 
   const [rows, categoryRows] = await Promise.all([
     db.select({
       placeId: places.id,
-      placeName: places.name,
       address: places.address,
       businessLicenseId: businessLicenses.id,
       fromCategoryId: placeCategories.categoryId,
@@ -265,48 +250,27 @@ export async function applyCategoryReclassification(db: AppDb, input: {
       : exclusionCategory === "ADULT_ENTERTAINMENT"
         ? "AUTO_EXCLUDE_ADULT_ENTERTAINMENT"
         : "AUTO_EXCLUDE_NOT_RESTAURANT";
+    const values = {
+      reason: exclusionCategory,
+      exclusionCategory,
+      matchedRule,
+      chainName: null,
+      matchedTerm: null,
+      matchedBrand: null,
+      matchedAlias: null,
+      chainScope: null,
+      matchMethod: "RECLASSIFICATION_RULE",
+      matchConfidence: 1,
+      note: null,
+      excludedBy: null,
+      status: "ACTIVE" as const,
+      overriddenBy: null,
+      overriddenAt: null,
+      updatedAt: input.now,
+    };
     await db.batch([
-      db.insert(businessLicenseExclusions).values({
-        businessLicenseId: item.businessLicenseId,
-        reason: exclusionCategory,
-        exclusionCategory,
-        matchedRule,
-        chainName: null,
-        matchedTerm: null,
-        matchedBrand: null,
-        matchedAlias: null,
-        chainScope: null,
-        matchMethod: "RECLASSIFICATION_RULE",
-        matchConfidence: 1,
-        note: null,
-        excludedBy: null,
-        status: "ACTIVE",
-        excludedAt: input.now,
-        overriddenBy: null,
-        overriddenAt: null,
-        createdAt: input.now,
-        updatedAt: input.now,
-      }).onConflictDoUpdate({
-        target: businessLicenseExclusions.businessLicenseId,
-        set: {
-          reason: exclusionCategory,
-          exclusionCategory,
-          matchedRule,
-          chainName: null,
-          matchedTerm: null,
-          matchedBrand: null,
-          matchedAlias: null,
-          chainScope: null,
-          matchMethod: "RECLASSIFICATION_RULE",
-          matchConfidence: 1,
-          note: null,
-          excludedBy: null,
-          status: "ACTIVE",
-          overriddenBy: null,
-          overriddenAt: null,
-          updatedAt: input.now,
-        },
-      }),
+      db.insert(businessLicenseExclusions).values({ businessLicenseId: item.businessLicenseId, ...values, excludedAt: input.now, createdAt: input.now })
+        .onConflictDoUpdate({ target: businessLicenseExclusions.businessLicenseId, set: values }),
       db.insert(adminAuditLogs).values({
         id: crypto.randomUUID(),
         actorUserId: input.actorUserId,

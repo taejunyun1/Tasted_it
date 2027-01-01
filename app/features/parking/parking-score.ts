@@ -156,8 +156,6 @@ export function compareParkingModes(
   const sharedScore = modeScore(shared, weights);
   const separateScore = modeScore(separate, weights);
   return {
-    sharedScore,
-    separateScore,
     recommendedMode: Math.abs(sharedScore - separateScore) < 5
       ? "BOTH_SIMILAR" as const
       : sharedScore > separateScore

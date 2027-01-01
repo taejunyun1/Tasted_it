@@ -17,10 +17,10 @@ function authSql(recent = false) {
       AND r.starts_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') AND r.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     ${recent ? "AND EXISTS(SELECT 1 FROM admin_session_assurances a WHERE a.session_id=s.id AND a.actor_user_id=u.id AND a.verified_at<=? AND a.expires_at>?)" : ""}`;
 }
-function auth(database: D1Database, input: Operator, recent = false) {
+function auth(database: D1Database, input: Operator) {
   const now = z.iso.datetime().parse(input.now);
-  return database.prepare(authSql(recent))
-    .bind(input.sessionId, input.actorUserId, now, ...(recent ? [now, now] : []));
+  return database.prepare(authSql())
+    .bind(input.sessionId, input.actorUserId, now);
 }
 async function assertAuth(database: D1Database, input: Operator) {
   if (!await auth(database, input).first()) throw new Error("ADMIN_REQUIRED");

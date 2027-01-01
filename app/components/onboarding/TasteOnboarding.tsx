@@ -30,7 +30,6 @@ type Props = {
 };
 
 export {
-  nextOnboardingStep,
   onboardingNavigation,
   onboardingRecommendationPath,
   onboardingPlacesDestination,

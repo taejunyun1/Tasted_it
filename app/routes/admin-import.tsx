@@ -40,13 +40,12 @@ interface ImportActionData {
   errors: Array<{ row: number; field: string; message: string }>;
   preview: Array<{ name: string; slug: string; status: string }>;
   operationId: string;
-  expiresAt: string;
   imported: number;
   reauthHref?: string;
 }
 
 function emptyActionData(): ImportActionData {
-  return { errors: [], preview: [], operationId: "", expiresAt: "", imported: 0 };
+  return { errors: [], preview: [], operationId: "", imported: 0 };
 }
 
 export async function loader({ request }: Route.LoaderArgs) {
@@ -66,7 +65,7 @@ async function operationPreview(input: { operationId: string; actorUserId: strin
   const operation = await getAdminOperation(env.DB, input);
   if (operation.status === "COMMITTED") return { ...emptyActionData(), imported: Number((operation.result as { imported: number }).imported) };
   const snapshot = parseImportSnapshot(operation.payload);
-  return { ...emptyActionData(), operationId: operation.id, expiresAt: operation.expiresAt, preview: snapshot.entries.map(({ row }) => ({ name: row.name, slug: row.slug, status: row.status })) };
+  return { ...emptyActionData(), operationId: operation.id, preview: snapshot.entries.map(({ row }) => ({ name: row.name, slug: row.slug, status: row.status })) };
 }
 
 export async function action({ request }: Route.ActionArgs) {

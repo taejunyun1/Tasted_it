@@ -17,7 +17,6 @@ export type LivenessStateRow = {
   placeId: string;
   placeName: string;
   status: LivenessStatus;
-  kakaoStatus: LivenessProviderStatus;
   naverStatus: LivenessProviderStatus;
   naverMatchScore: number | null;
   naverEvidenceCodesJson: string;
@@ -33,7 +32,6 @@ export type LivenessRow = {
   placeName: string;
   reasonType: string;
   status: LivenessStatus | null;
-  kakaoStatus: LivenessProviderStatus;
   naverStatus: LivenessProviderStatus;
   naverMatchScore: number | null;
   naverEvidenceCodes: string[];
@@ -71,7 +69,6 @@ export function buildLivenessRow(input: {
     placeName: input.placeName,
     reasonType: input.reasonType,
     status: input.state?.status ?? null,
-    kakaoStatus: input.state?.kakaoStatus ?? "SKIPPED",
     naverStatus: input.state?.naverStatus ?? "SKIPPED",
     naverMatchScore: input.state?.naverMatchScore ?? null,
     naverEvidenceCodes: parseEvidenceCodes(input.state?.naverEvidenceCodesJson),

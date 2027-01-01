@@ -74,21 +74,7 @@ async function readCommittedPhotoPublish(
   objectKeys: string[],
 ) {
   const review = await db
-    .select({
-      ...getTableColumns(reviewerVisitReviews),
-      id: reviewerVisitReviews.id,
-      placeId: reviewerVisitReviews.placeId,
-      reviewerUserId: reviewerVisitReviews.reviewerUserId,
-      categoryId: reviewerVisitReviews.categoryId,
-      evaluation: reviewerVisitReviews.evaluation,
-      badgesJson: reviewerVisitReviews.badgesJson,
-      photoCount: reviewerVisitReviews.photoCount,
-      goldenPickEventId: reviewerVisitReviews.goldenPickEventId,
-      version: reviewerVisitReviews.version,
-      publishedAt: reviewerVisitReviews.publishedAt,
-      createdAt: reviewerVisitReviews.createdAt,
-      updatedAt: reviewerVisitReviews.updatedAt,
-    })
+    .select()
     .from(reviewerVisitReviews)
     .where(
       and(
@@ -437,18 +423,9 @@ export async function listReviewerVisitHistory(
   const reviews = await db
     .select({
       ...getTableColumns(reviewerVisitReviews),
-      id: reviewerVisitReviews.id,
-      placeId: reviewerVisitReviews.placeId,
       placeSlug: places.slug,
       placeName: places.name,
-      categoryId: reviewerVisitReviews.categoryId,
       categoryName: categories.name,
-      evaluation: reviewerVisitReviews.evaluation,
-      badgesJson: reviewerVisitReviews.badgesJson,
-      photoCount: reviewerVisitReviews.photoCount,
-      goldenPickEventId: reviewerVisitReviews.goldenPickEventId,
-      version: reviewerVisitReviews.version,
-      publishedAt: reviewerVisitReviews.publishedAt,
     })
     .from(reviewerVisitReviews)
     .innerJoin(places, eq(places.id, reviewerVisitReviews.placeId))
@@ -513,11 +490,6 @@ export async function listReviewerVisitHistory(
     photos: photosByReviewId.get(review.id) ?? [],
   }));
 }
-
-export type PublicPlaceReviewPhoto = PublishedReviewerPhoto & {
-  reviewerSlug: string;
-  reviewerDisplayName: string;
-};
 
 export async function listPublishedPlaceReviewPhotos(
   db: AppDb,

@@ -112,7 +112,7 @@
   },
   "app/styles/design-system.css": {
     "radius:10px": 1,
-    "space:2px": 4,
+    "space:2px": 3,
     "space:5px": 1,
     "space:7px": 1,
     "space:8px": 1

@@ -30,7 +30,7 @@ export function readAdminSettings(environment: AdminSettingsEnvironment, observe
         :definition.kind==="fence"?(isDeploymentFenced(value)?"ENABLED":"DISABLED"):(value==="true"?"ENABLED":"DISABLED");
       const status=received==="INVALID"?"INVALID":definition.kind==="unused"?"UNUSED":received==="MISSING"?"MISSING"
         :normalized===definition.expected?"MATCH":"DIFFERENT";
-      return {...definition,received,effect,status,matchesExpected:normalized===definition.expected};
+      return {...definition,received,effect,status};
     }),
   };
 }

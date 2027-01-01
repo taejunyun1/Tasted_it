@@ -31,13 +31,13 @@ export async function readReliability(database: D1Database, now: string) {
       ORDER BY julianday(created_at) DESC,id DESC LIMIT 20`).all<{ id: string; created_at: string; after_state: string | null }>(),
     database.prepare(`SELECT id,created_at,after_state FROM admin_audit_logs WHERE action='RSI_SELF_CHECK' AND target_type='OPERATIONS' AND target_id='rsi-scheduled'
       ORDER BY julianday(created_at) DESC,id DESC LIMIT 1`).first<{ id: string; created_at: string; after_state: string | null }>(),
-    database.prepare(`SELECT id,alert_type,severity,status,occurrence_count,first_occurred_at,last_occurred_at,resolved_at
+    database.prepare(`SELECT id,alert_type,severity,status,occurrence_count,last_occurred_at,resolved_at
       FROM operational_alerts ORDER BY CASE status WHEN 'OPEN' THEN 0 ELSE 1 END,last_occurred_at DESC,id DESC LIMIT 50`)
-      .all<{ id: string; alert_type: string; severity: string; status: string; occurrence_count: number; first_occurred_at: string; last_occurred_at: string; resolved_at: string | null }>(),
+      .all<{ id: string; alert_type: string; severity: string; status: string; occurrence_count: number; last_occurred_at: string; resolved_at: string | null }>(),
   ]);
   return { queriedAt: now, rsi: rsi.results.map((row) => summarizeRsiRecord(row, now)),
     scheduled: scheduled ? summarizeRsiRecord(scheduled, now) : null,
     alerts: alerts.results.map((row) => ({ id: row.id, type: ["PUBLIC_DATA_SYNC", "RATING_RECOMPUTE", "NAVER_LOCAL_SEARCH"].includes(row.alert_type) ? row.alert_type : "UNKNOWN",
       severity: row.severity === "ERROR" ? "ERROR" : "WARNING", status: row.status === "OPEN" ? "OPEN" : "RESOLVED",
-      occurrences: row.occurrence_count, firstAt: row.first_occurred_at, lastAt: row.last_occurred_at, resolvedAt: row.resolved_at })) };
+      occurrences: row.occurrence_count, lastAt: row.last_occurred_at, resolvedAt: row.resolved_at })) };
 }

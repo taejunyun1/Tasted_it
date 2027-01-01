@@ -28,8 +28,6 @@ const stageByStep = {
 export type PlaceReviewQueueRow = {
   workItemId: string;
   stageVersion: number;
-  subjectType: "BUSINESS_LICENSE" | "PLACE";
-  subjectId: string;
   sourceKind: "PUBLIC_DATA" | "PLACE_SUGGESTION" | "CATEGORY_RECALL" | "LIVENESS_RECHECK";
   intakeMode?: "LINK" | "CREATE";
   name: string;
@@ -37,7 +35,6 @@ export type PlaceReviewQueueRow = {
   region: RegionCode | "JEONBUK" | null;
   placeStatus: "DRAFT" | "PUBLISHED" | "HIDDEN" | null;
   naverStatus: string | null;
-  naverScore: number | null;
   naverMappedCategoryId: string | null;
   naverMappedCategoryName: string | null;
   naverCategoryEvidence: "SPECIFIC" | "BROAD" | "NONE";
@@ -154,17 +151,15 @@ async function hydrateWorkItemRows(db: AppDb, workItemIds: Awaited<ReturnType<ty
   const selectedCategories = alias(categories, "place_review_selected_categories");
   const naverMappedCategories = alias(categories, "place_review_naver_mapped_categories");
   const hydrated = await db.select({
-    workItem: { id: placeReviewWorkItems.id, businessLicenseId: placeReviewWorkItems.businessLicenseId, placeId: placeReviewWorkItems.placeId, sourceKind: placeReviewWorkItems.sourceKind, stage: placeReviewWorkItems.stage, stageVersion: placeReviewWorkItems.stageVersion, status: placeReviewWorkItems.status, selectedCategoryId: placeReviewWorkItems.selectedCategoryId, holdCode: placeReviewWorkItems.holdCode, manualEvidenceReason: placeReviewWorkItems.manualEvidenceReason, localDiningEvidenceJson: placeReviewWorkItems.localDiningEvidenceJson },
+    workItem: { id: placeReviewWorkItems.id, businessLicenseId: placeReviewWorkItems.businessLicenseId, sourceKind: placeReviewWorkItems.sourceKind, stage: placeReviewWorkItems.stage, stageVersion: placeReviewWorkItems.stageVersion, status: placeReviewWorkItems.status, selectedCategoryId: placeReviewWorkItems.selectedCategoryId, holdCode: placeReviewWorkItems.holdCode, manualEvidenceReason: placeReviewWorkItems.manualEvidenceReason, localDiningEvidenceJson: placeReviewWorkItems.localDiningEvidenceJson },
     businessLicense: { businessName: businessLicenses.businessName, roadAddress: businessLicenses.roadAddress, lotAddress: businessLicenses.lotAddress, latitude: businessLicenses.latitude, longitude: businessLicenses.longitude, sourceType: businessLicenses.sourceType, businessSubtype: businessLicenses.businessSubtype, regionCode: businessLicenses.regionCode },
     place: { name: places.name, address: places.address, latitude: places.latitude, longitude: places.longitude, status: places.status },
     candidateNaver: { status: naverLocalCategoryVerifications.status, ruleVersion: naverLocalCategoryVerifications.ruleVersion, expiresAt: naverLocalCategoryVerifications.expiresAt, queriedAt: naverLocalCategoryVerifications.queriedAt, inputFingerprint: naverLocalCategoryVerifications.inputFingerprint, matchedCategoryPath: naverLocalCategoryVerifications.matchedCategoryPath },
     placeNaver: { naverStatus: placeLivenessStates.naverStatus, naverLastCheckedAt: placeLivenessStates.naverLastCheckedAt, naverSubjectKey: placeLivenessStates.naverSubjectKey, naverCategoryPath: placeLivenessStates.naverCategoryPath, naverMappedCategoryId: placeLivenessStates.naverMappedCategoryId },
     candidateNaverStatus: naverLocalCategoryVerifications.status,
-    candidateNaverScore: naverLocalCategoryVerifications.matchScore,
     candidateNaverMappedCategoryId: naverLocalCategoryVerifications.mappedCategoryId,
     candidateNaverEvidenceCodesJson: naverLocalCategoryVerifications.evidenceCodesJson,
     placeNaverStatus: placeLivenessStates.naverStatus,
-    placeNaverScore: placeLivenessStates.naverMatchScore,
     selectedCategoryName: selectedCategories.name,
     naverMappedCategoryName: naverMappedCategories.name,
     intakeMode: placeIntakeReviewLinks.mode,
@@ -204,8 +199,6 @@ async function shapeReviewQueueRow(row: Awaited<ReturnType<typeof hydrateWorkIte
   return [workItem.id, {
     workItemId: workItem.id,
     stageVersion: workItem.stageVersion,
-    subjectType: isBusinessLicense ? "BUSINESS_LICENSE" : "PLACE",
-    subjectId: workItem.businessLicenseId ?? workItem.placeId!,
     sourceKind: workItem.sourceKind,
     ...(row.intakeMode ? { intakeMode: row.intakeMode } : {}),
     name: businessLicense?.businessName ?? place?.name ?? "",
@@ -213,7 +206,6 @@ async function shapeReviewQueueRow(row: Awaited<ReturnType<typeof hydrateWorkIte
     region: row.intakeRegion ?? businessLicense?.regionCode ?? regionFromAddress(place?.address ?? null),
     placeStatus: place?.status ?? null,
     naverStatus,
-    naverScore: row.candidateNaverScore ?? row.placeNaverScore ?? null,
     naverMappedCategoryId: row.candidateNaverMappedCategoryId ?? null,
     naverMappedCategoryName: row.naverMappedCategoryName ?? null,
     naverCategoryEvidence: categoryEvidence(row.candidateNaverStatus, row.candidateNaverMappedCategoryId, row.candidateNaverEvidenceCodesJson),

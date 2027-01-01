@@ -65,17 +65,9 @@ export function confirmedParkingSchedule(stored: ReturnType<typeof normalizePark
   };
 }
 
-function region(address: string | null) {
-  return regionFromAddress(address);
-}
-
 function monthsOld(referenceDate: string, now: Date) {
   const parsed = new Date(`${referenceDate}T00:00:00Z`);
   return Number.isNaN(parsed.getTime()) ? Number.POSITIVE_INFINITY : (now.getTime() - parsed.getTime()) / (30.44 * 86_400_000);
-}
-
-function coordinatesMatchRegion(regionCode: "GWANGJU" | "JEONNAM", latitude: number, longitude: number) {
-  return isCoordinateInPackBounds(regionCode, latitude, longitude);
 }
 
 export function normalizeParkingItem(item: Record<string, unknown>, now = new Date()) {
@@ -83,13 +75,13 @@ export function normalizeParkingItem(item: Record<string, unknown>, now = new Da
   const name = clean(item.prkplceNm) ?? clean(item.parkingLotNm);
   const roadAddress = clean(item.rdnmadr) ?? clean(item.roadAddress);
   const lotAddress = clean(item.lnmadr) ?? clean(item.lotAddress);
-  const regionCode = region(roadAddress) ?? region(lotAddress);
+  const regionCode = regionFromAddress(roadAddress) ?? regionFromAddress(lotAddress);
   const latitude = numberOrNull(item.latitude);
   const longitude = numberOrNull(item.longitude);
   const referenceDate = clean(item.referenceDate);
   if (!sourceManagementNo || !name || !regionCode || latitude == null || longitude == null || !referenceDate) return null;
   if (latitude < 33 || latitude > 39 || longitude < 124 || longitude > 132) return null;
-  if (!coordinatesMatchRegion(regionCode, latitude, longitude)) return null;
+  if (!isCoordinateInPackBounds(regionCode, latitude, longitude)) return null;
   const capacity = numberOrNull(item.prkcmprt);
   const feeText = clean(item.parkingchrgeInfo) ?? "";
   const feeStatus = /무료/.test(feeText) ? "FREE" as const : /유료/.test(feeText) ? "PAID" as const : /혼합|일부/.test(feeText) ? "MIXED" as const : "UNKNOWN" as const;

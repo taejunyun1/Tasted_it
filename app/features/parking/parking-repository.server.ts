@@ -15,7 +15,6 @@ export async function listEligibleParking(db: AppDb, bounds: { west: number; sou
   const evSnapshots = alias(parkingDataSnapshots, "active_ev_snapshots");
   const rows = await db.select({
     id: parkingFacilities.id,
-    snapshotId: parkingFacilities.snapshotId,
     sourceManagementNo: parkingFacilities.sourceManagementNo,
     name: parkingFacilities.name,
     latitude: parkingFacilities.latitude,
@@ -34,7 +33,6 @@ export async function listEligibleParking(db: AppDb, bounds: { west: number; sou
     saturdayClose: parkingFacilities.saturdayClose,
     holidayOpen: parkingFacilities.holidayOpen,
     holidayClose: parkingFacilities.holidayClose,
-    publicAccessStatus: parkingFacilities.publicAccessStatus,
     reliabilityGrade: parkingFacilities.reliabilityGrade,
     referenceDate: parkingFacilities.referenceDate,
     rawPayload: parkingFacilities.rawPayload,

@@ -31,7 +31,6 @@ export async function recommendCourses(db: AppDb, input: { options: CourseOption
       mealCategories: input.options.mealCategories,
       second: input.options.second,
       radiusKm: input.options.radiusKm,
-      resolvedTime: input.context.resolvedTime,
       timeWasAuto: input.options.time === "auto",
       limit: 3,
     })

@@ -20,7 +20,7 @@ import { extractNeighborhood } from "./category-suggestion";
 import { getTerminalCategoryIds } from "./category-selection";
 import { classifyAutomaticExclusion } from "./exclusion-policy";
 import { validateManualExclusion } from "./manual-exclusion";
-import { createReviewWorkItem, newReviewWorkItemValues } from "../places/place-review-work-items.server";
+import { newReviewWorkItemValues } from "../places/place-review-work-items.server";
 import { classifyLocalDining, diningReasonLabels } from "../places/local-dining-policy";
 
 export interface CandidateFilters {
@@ -144,50 +144,29 @@ export async function excludeCandidates(db: AppDb, input: {
   const excludedIds = validated.candidateIds.filter((id) => candidateSet.has(id) && !activeSet.has(id));
   const skippedIds = validated.candidateIds.filter((id) => !excludedIds.includes(id));
 
+  const values = {
+    reason: "ADMIN_EXCEPTION" as const,
+    exclusionCategory: validated.category,
+    matchedRule: "ADMIN_SELECTED",
+    chainName: null,
+    matchedTerm: null,
+    matchedBrand: null,
+    matchedAlias: null,
+    chainScope: null,
+    matchMethod: "ADMIN_SELECTED",
+    matchConfidence: 1,
+    note: validated.note,
+    excludedBy: input.actorUserId,
+    status: "ACTIVE" as const,
+    excludedAt: input.now,
+    overriddenBy: null,
+    overriddenAt: null,
+    updatedAt: input.now,
+  };
   for (const candidateId of excludedIds) {
     await db.batch([
-      db.insert(businessLicenseExclusions).values({
-        businessLicenseId: candidateId,
-        reason: "ADMIN_EXCEPTION",
-        exclusionCategory: validated.category,
-        matchedRule: "ADMIN_SELECTED",
-        chainName: null,
-        matchedTerm: null,
-        matchedBrand: null,
-        matchedAlias: null,
-        chainScope: null,
-        matchMethod: "ADMIN_SELECTED",
-        matchConfidence: 1,
-        note: validated.note,
-        excludedBy: input.actorUserId,
-        status: "ACTIVE",
-        excludedAt: input.now,
-        overriddenBy: null,
-        overriddenAt: null,
-        createdAt: input.now,
-        updatedAt: input.now,
-      }).onConflictDoUpdate({
-        target: businessLicenseExclusions.businessLicenseId,
-        set: {
-          reason: "ADMIN_EXCEPTION",
-          exclusionCategory: validated.category,
-          matchedRule: "ADMIN_SELECTED",
-          chainName: null,
-          matchedTerm: null,
-          matchedBrand: null,
-          matchedAlias: null,
-          chainScope: null,
-          matchMethod: "ADMIN_SELECTED",
-          matchConfidence: 1,
-          note: validated.note,
-          excludedBy: input.actorUserId,
-          status: "ACTIVE",
-          excludedAt: input.now,
-          overriddenBy: null,
-          overriddenAt: null,
-          updatedAt: input.now,
-        },
-      }),
+      db.insert(businessLicenseExclusions).values({ businessLicenseId: candidateId, ...values, createdAt: input.now })
+        .onConflictDoUpdate({ target: businessLicenseExclusions.businessLicenseId, set: values }),
       db.insert(adminAuditLogs).values({
         id: crypto.randomUUID(),
         actorUserId: input.actorUserId,
@@ -328,8 +307,7 @@ async function collectAutomaticExclusionStatements(
   const canExclude = input.normalizedStatus === "OPEN" && (existing?.reviewStatus ?? "PENDING") === "PENDING";
   let excluded = false;
   if (match && canExclude && exclusion?.status !== "OVERRIDDEN") {
-    statements.push(db.insert(businessLicenseExclusions).values({
-      businessLicenseId: id,
+    const values = {
       reason: match.reason,
       exclusionCategory: match.exclusionCategory,
       matchedRule: match.matchedRule,
@@ -342,31 +320,12 @@ async function collectAutomaticExclusionStatements(
       matchConfidence: match.confidence,
       note: null,
       excludedBy: null,
-      status: "ACTIVE",
-      excludedAt: exclusion?.excludedAt ?? now,
-      overriddenBy: null,
-      overriddenAt: null,
-      createdAt: exclusion?.createdAt ?? now,
+      status: "ACTIVE" as const,
       updatedAt: now,
-    }).onConflictDoUpdate({
-      target: businessLicenseExclusions.businessLicenseId,
-      set: {
-        reason: match.reason,
-        exclusionCategory: match.exclusionCategory,
-        matchedRule: match.matchedRule,
-        chainName: match.matchedBrand,
-        matchedTerm: match.matchedAlias ?? match.matchedBrand,
-        matchedBrand: match.matchedBrand,
-        matchedAlias: match.matchedAlias,
-        chainScope: match.chainScope,
-        matchMethod: match.matchMethod,
-        matchConfidence: match.confidence,
-        note: null,
-        excludedBy: null,
-        status: "ACTIVE",
-        updatedAt: now,
-      },
-    }));
+    };
+    statements.push(db.insert(businessLicenseExclusions).values({
+      businessLicenseId: id, ...values, excludedAt: exclusion?.excludedAt ?? now, overriddenBy: null, overriddenAt: null, createdAt: exclusion?.createdAt ?? now,
+    }).onConflictDoUpdate({ target: businessLicenseExclusions.businessLicenseId, set: values }));
     if (exclusion?.status !== "ACTIVE") statements.push(db.insert(adminAuditLogs).values({ id: crypto.randomUUID(), actorUserId: null, action: match.reason === "CHAIN_STORE" ? "AUTO_EXCLUDE_CHAIN_STORE" : match.reason === "ADULT_ENTERTAINMENT" ? "AUTO_EXCLUDE_ADULT_ENTERTAINMENT" : "AUTO_EXCLUDE_NOT_RESTAURANT", targetType: "BUSINESS_LICENSE", targetId: id, beforeState: exclusion?.status ?? "PENDING", afterState: "EXCLUDED", createdAt: now }));
     excluded = true;
   } else if (!match && exclusion?.status === "ACTIVE" && exclusion.reason !== "ADMIN_EXCEPTION") {
@@ -461,7 +420,6 @@ export async function approveCandidate(db: AppDb, input: {
     ) }),
   ]);
   if (!candidate || activeExclusion || candidate.normalizedStatus !== "OPEN" || candidate.reviewStatus !== "PENDING") throw new Error("CANDIDATE_NOT_APPROVABLE");
-  const categoryIds = [input.categoryId];
   const categoryRows = await db.select().from(categories).where(eq(categories.isActive, true));
   if (!getTerminalCategoryIds(categoryRows).has(input.categoryId)) throw new Error("CATEGORY_NOT_FOUND");
   const category = categoryRows.find((row) => row.id === input.categoryId)!;
@@ -477,7 +435,7 @@ export async function approveCandidate(db: AppDb, input: {
       searchText: `${input.name} ${input.address} ${neighborhood} ${category.name}`.toLocaleLowerCase("ko-KR"),
       createdAt: input.now, updatedAt: input.now,
     }),
-    db.insert(placeCategories).values(categoryIds.map((categoryId) => ({ placeId, categoryId, isPrimary: categoryId === input.categoryId }))),
+    db.insert(placeCategories).values({ placeId, categoryId: input.categoryId, isPrimary: true }),
     db.insert(placeSourceLinks).values({ id: crypto.randomUUID(), placeId, businessLicenseId: candidate.id, isPrimary: true, createdAt: input.now }),
     db.update(businessLicenses).set({ reviewStatus: "APPROVED", reviewedBy: input.actorUserId, reviewedAt: input.now, updatedAt: input.now }).where(and(eq(businessLicenses.id, candidate.id), eq(businessLicenses.reviewStatus, "PENDING"), eq(businessLicenses.normalizedStatus, "OPEN"))),
     db.insert(adminAuditLogs).values({ id: crypto.randomUUID(), actorUserId: input.actorUserId, action: "APPROVE_CANDIDATE", targetType: "BUSINESS_LICENSE", targetId: candidate.id, beforeState: "PENDING", afterState: "APPROVED", createdAt: input.now }),

@@ -123,7 +123,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const db = createDb(env.DB);
   const redirectedSlug = await resolvePlaceSlugRedirect(db, params.placeSlug);
   if (redirectedSlug) throw redirect(`/places/${redirectedSlug}`, 301);
-  const includeTempCatalog = isLoopbackHostname(new URL(request.url).hostname);
+  const url = new URL(request.url);
+  const includeTempCatalog = isLoopbackHostname(url.hostname);
   const [place, user] = await Promise.all([getPlaceBySlug(db, params.placeSlug, { includeTempCatalog }), getOptionalUser(request)]);
   const now = new Date().toISOString();
   const provenance = recommendationProvenance(request);
@@ -169,7 +170,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     });
   }
   const returnTo = provenance
-    ? `${new URL(request.url).pathname}${new URL(request.url).search}`
+    ? `${url.pathname}${url.search}`
     : `/places/${place.slug}`;
   const publicOrigin = resolvePublicOrigin(request.url, (env as Env & { APP_BASE_URL?: string }).APP_BASE_URL);
   return { place, publicOrigin, rating, flavorPrint, hiddenGem, reviewPhotos, publicReviewers, phoneLicenseVerified,

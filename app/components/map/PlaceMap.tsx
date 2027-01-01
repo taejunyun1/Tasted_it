@@ -2,7 +2,7 @@ import { useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useNaverMapInstance } from "../../features/maps/use-naver-map-instance";
 import { usePlaceMapMarkers } from "../../features/maps/use-place-map-markers";
 import { useMapViewportSync } from "../../features/maps/use-map-viewport-sync";
-import { isMapKeyboardPan, mapBoundsDeliveryTarget } from "../../features/maps/map-viewport-policy";
+import { isMapKeyboardPan } from "../../features/maps/map-viewport-policy";
 import type { RegionCluster } from "../../features/maps/region-cluster-policy";
 import type { PlaceSummary } from "../../features/places/place.types";
 import { SelectedPlaceOverview } from "./map-location-overview";

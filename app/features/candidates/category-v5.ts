@@ -23,7 +23,7 @@ function evidenceFor(text: string, rules: CategoryV5Rule[], origin: CategoryEvid
   } satisfies CategoryEvidenceV5));
 }
 
-function traitsFor(evidence: CategoryEvidenceV5[], name: string, subtype: string) {
+function traitsFor(evidence: CategoryEvidenceV5[]) {
   const allRules = [...categoryV5NameRules, ...categoryV5SubtypeRules];
   return unique(evidence.flatMap((item) => {
     const rule = allRules.find((candidate) => candidate.code === item.code);
@@ -90,7 +90,7 @@ export function classifyPlaceCategoryV5(input: PlaceCategoryV5Input): PlaceCateg
     algorithmVersion: "place-category-v5",
     primarySlug: primary?.slug ?? "category-unresolved",
     secondarySlugs: candidates.slice(1, 5).map((item) => item.slug),
-    traits: traitsFor(evidence, name, subtype),
+    traits: traitsFor(evidence),
     foodPlaceScore: score,
     state,
     decision,

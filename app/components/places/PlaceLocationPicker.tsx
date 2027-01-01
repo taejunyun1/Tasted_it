@@ -28,24 +28,9 @@ type PlaceLocationPickerProps = {
 
 type PickerStatus = "IDLE" | "SEARCHING" | "RESULTS" | "READY";
 
-function inputName(namePrefix: string, field: string) {
-  return `${namePrefix}${field}`;
-}
-
 function initialCoordinate(latitude?: number | null, longitude?: number | null): PlaceCoordinate | null {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
   return { latitude: Number(latitude), longitude: Number(longitude) };
-}
-
-function nudgeCoordinate(coordinate: PlaceCoordinate, direction: "UP" | "DOWN" | "LEFT" | "RIGHT"): PlaceCoordinate {
-  const meters = 10;
-  const latitudeDelta = meters / 111_320;
-  const longitudeDelta = meters / (111_320 * Math.cos(coordinate.latitude * (Math.PI / 180)));
-
-  if (direction === "UP") return { ...coordinate, latitude: coordinate.latitude + latitudeDelta };
-  if (direction === "DOWN") return { ...coordinate, latitude: coordinate.latitude - latitudeDelta };
-  if (direction === "LEFT") return { ...coordinate, longitude: coordinate.longitude - longitudeDelta };
-  return { ...coordinate, longitude: coordinate.longitude + longitudeDelta };
 }
 
 function locationErrorMessage(code: string) {
@@ -170,16 +155,15 @@ export function PlaceLocationPicker({
 
   useLocationPickerMap({ clientId, origin, adjusted, mapElementRef, onAdjusted: updateAdjusted, onError: setError });
 
-  const prefix = namePrefix;
   const hasMap = mapVisible && origin !== null && adjusted !== null;
   const canConfirm = hasMap && !error;
 
   return (
-    <section className="place-location-picker" data-mode={mode} aria-labelledby={`${prefix}location-heading`}>
+    <section className="place-location-picker" data-mode={mode} aria-labelledby={`${namePrefix}location-heading`}>
       <div className="place-location-picker-heading">
         <div>
           <p className="eyebrow">LOCATION / NAVER MAP</p>
-          <h2 id={`${prefix}location-heading`}>지도에서 위치 확인</h2>
+          <h2 id={`${namePrefix}location-heading`}>지도에서 위치 확인</h2>
         </div>
         {confirmed && <b className="place-location-confirmed">위치 확인됨</b>}
       </div>
@@ -188,7 +172,7 @@ export function PlaceLocationPicker({
       <label className="place-location-address">
         <span>주소</span>
         <input
-          name={inputName(prefix, "address")}
+          name={`${namePrefix}address`}
           value={address}
           required={required}
           autoComplete="street-address"
@@ -234,12 +218,12 @@ export function PlaceLocationPicker({
         />
       )}
 
-      <input type="hidden" name={inputName(prefix, "latitude")} value={confirmed && adjusted ? adjusted.latitude : ""} />
-      <input type="hidden" name={inputName(prefix, "longitude")} value={confirmed && adjusted ? adjusted.longitude : ""} />
-      <input type="hidden" name={inputName(prefix, "originLatitude")} value={confirmed && origin ? origin.latitude : ""} />
-      <input type="hidden" name={inputName(prefix, "originLongitude")} value={confirmed && origin ? origin.longitude : ""} />
-      <input type="hidden" name={inputName(prefix, "locationConfirmed")} value={confirmed ? "true" : ""} />
-      <input type="hidden" name={inputName(prefix, "neighborhood")} value={confirmed ? neighborhood ?? "" : ""} />
+      <input type="hidden" name={`${namePrefix}latitude`} value={confirmed && adjusted ? adjusted.latitude : ""} />
+      <input type="hidden" name={`${namePrefix}longitude`} value={confirmed && adjusted ? adjusted.longitude : ""} />
+      <input type="hidden" name={`${namePrefix}originLatitude`} value={confirmed && origin ? origin.latitude : ""} />
+      <input type="hidden" name={`${namePrefix}originLongitude`} value={confirmed && origin ? origin.longitude : ""} />
+      <input type="hidden" name={`${namePrefix}locationConfirmed`} value={confirmed ? "true" : ""} />
+      <input type="hidden" name={`${namePrefix}neighborhood`} value={confirmed ? neighborhood ?? "" : ""} />
     </section>
   );
 }

@@ -113,7 +113,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       timedBranch(timings, "placeCounts", filters.tempOnly ? Promise.resolve(null) : getPublicPlaceCounts(catalogDb, filters)),
     ]);
     logLoaderTiming("/", timings, Date.now() - loaderStarted, { view: "browse", anonymous: !user });
-    return { ...common, view: "browse" as const, places, groups, placeCounts, pagination, tempOnly: filters.tempOnly, excludeTempCatalog: filters.excludeTempCatalog, curation: null };
+    return { ...common, view: "browse" as const, places, groups, placeCounts, pagination, tempOnly: filters.tempOnly, curation: null };
   }
 
   const now = new Date().toISOString();

@@ -101,7 +101,7 @@ function summarizeGoldenPickEvents(events: GoldenPickEvent[], now: string) {
   };
 }
 
-export async function loadGoldenPickContextForPlaces(
+export async function listGoldenPickHistoryForPlaces(
   db: AppDb,
   placeIds: string[],
   now: string,
@@ -128,15 +128,7 @@ export async function loadGoldenPickContextForPlaces(
     const summary = context.summaries.get(placeId);
     if (summary) summaries.set(placeId, summary);
   });
-  return { ...context, summaries };
-}
-
-export async function listGoldenPickHistoryForPlaces(
-  db: AppDb,
-  placeIds: string[],
-  now: string,
-) {
-  return (await loadGoldenPickContextForPlaces(db, placeIds, now)).summaries;
+  return summaries;
 }
 
 function addDays(iso: string, days: number) {

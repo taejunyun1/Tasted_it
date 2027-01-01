@@ -1,9 +1,4 @@
-import { asc } from "drizzle-orm";
-
-import type { AppDb } from "../../db/client.server";
-import { places } from "../../db/schema";
 import { classifyChainStore } from "../candidates/chain-store-policy";
-import { mergePlaces } from "./place-merge.server";
 import { normalizePlaceName } from "./place-name-groups";
 
 const MAX_MATCH_DISTANCE_METERS = 100;
@@ -24,14 +19,13 @@ export type SafeSameNameMergeGroup = {
   count: number;
   targetPlaceId: string;
   sourcePlaceIds: string[];
-  placeIds: string[];
 };
 
-function normalizeAddress(value: string) {
+export function normalizeAddress(value: string) {
   return value.normalize("NFKC").toLocaleLowerCase("ko-KR").replace(/[^0-9a-z가-힣]/gu, "");
 }
 
-function distanceMeters(left: SameNameMergePlace, right: SameNameMergePlace) {
+export function distanceMeters(left: { latitude: number; longitude: number }, right: { latitude: number; longitude: number }) {
   const radians = Math.PI / 180;
   const latitudeDelta = (right.latitude - left.latitude) * radians;
   const longitudeDelta = (right.longitude - left.longitude) * radians;
@@ -91,38 +85,8 @@ export function buildSafeSameNameMergeGroups(rows: SameNameMergePlace[]): SafeSa
         count: placeIds.length,
         targetPlaceId: target.id,
         sourcePlaceIds: matched.map((place) => place.id),
-        placeIds,
       });
     }
   }
   return groups.sort((left, right) => right.count - left.count || left.label.localeCompare(right.label, "ko-KR"));
-}
-
-export async function mergeSafeSameNamePlaces(db: AppDb, input: { actorUserId: string; now: string; reason: string }) {
-  const reason = input.reason.trim();
-  if (!reason) throw new Error("MERGE_REASON_REQUIRED");
-  const rows = await db.select({
-    id: places.id,
-    name: places.name,
-    address: places.address,
-    latitude: places.latitude,
-    longitude: places.longitude,
-    status: places.status,
-    createdAt: places.createdAt,
-  }).from(places).orderBy(asc(places.createdAt));
-  const groups = buildSafeSameNameMergeGroups(rows);
-  let merged = 0;
-  for (const group of groups) {
-    for (const sourcePlaceId of group.sourcePlaceIds) {
-      await mergePlaces(db, {
-        targetPlaceId: group.targetPlaceId,
-        sourcePlaceId,
-        actorUserId: input.actorUserId,
-        reason: `${reason} · 동일 상호·동일 위치 병합`,
-        now: input.now,
-      });
-      merged += 1;
-    }
-  }
-  return { groups: groups.length, merged };
 }
