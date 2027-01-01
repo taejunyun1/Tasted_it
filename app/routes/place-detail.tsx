@@ -43,6 +43,7 @@ import { listPublishedPlaceReviewPhotos } from "../features/ratings/reviewer-vis
 import { listPublicPilotPhotos } from "../features/ratings/student-review-pilot-photo.server";
 import { TempCatalogNotice } from "../features/temp-catalog/TempCatalogNotice";
 import { loadPlaceDetailSafely, mutatePlaceDetailSafely } from "../features/places/place-detail-client";
+import { usePlaceView } from "../features/places/use-place-view";
 import { placePageMeta, publicPageMeta, resolvePublicOrigin } from "../features/places/public-metadata";
 
 const actionSchema = z.discriminatedUnion("intent", [
@@ -268,6 +269,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function PlaceDetail({ loaderData }: Route.ComponentProps) {
+  usePlaceView("detailError" in loaderData ? null : loaderData.place.id);
   if ("detailError" in loaderData) {
     const unavailable = loaderData.status === 404 || loaderData.status === 403;
     return <main id="main" className="error-page">

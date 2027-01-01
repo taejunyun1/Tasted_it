@@ -25,7 +25,7 @@ import type {
   PlaceImportRow,
   PlaceSummary,
 } from "./place.types";
-import { publicVenueVisibilityCondition } from "./public-venue-visibility.server";
+import { notTempOwnedCondition, publicVenueVisibilityCondition } from "./public-venue-visibility.server";
 import { attachTempCatalog } from "../temp-catalog/temp-catalog.server";
 import { PUBLIC_PLACE_PAGE_SIZE } from "./public-place-pagination";
 import { informationDate, publicObservedHours, publicObservedParking, publicObservedPhone, publicOperatingDays } from "./public-information";
@@ -141,8 +141,7 @@ function publicFilterConditions(filters: PlaceFilters, slug?: string) {
   if (filters.tempOnly) {
     conditions.push(sql`exists (select 1 from temp_catalog_entries t join temp_catalog_batches b on b.id=t.batch_id where t.place_id=${places.id} and b.status='PUBLISHED')`);
   } else if (filters.excludeTempCatalog) {
-    // Temp-owned beta places are an internal review lane; reused canonical places stay public.
-    conditions.push(sql`not exists (select 1 from temp_catalog_entries t join temp_catalog_batches b on b.id=t.batch_id where t.place_id=${places.id} and t.owns_place=1 and b.status='PUBLISHED')`);
+    conditions.push(notTempOwnedCondition());
   }
 
   if (slug) conditions.push(eq(places.slug, slug));

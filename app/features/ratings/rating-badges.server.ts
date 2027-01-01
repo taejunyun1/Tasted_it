@@ -10,20 +10,28 @@ import {
   places,
   voteEvents,
 } from "../../db/schema";
+import { notTempOwnedCondition, publicVenueVisibilityCondition } from "../places/public-venue-visibility.server";
 import { getLatestRatingSnapshot } from "./recompute.server";
 import { eligibleVoteCondition } from "./reviewer-publication.server";
 import { evaluateHiddenGem, evaluateHotTake } from "./rating-badges";
 
 function dateOnly(value: string) { return value.slice(0, 10); }
 
+function publicPlaceCondition() {
+  return and(eq(places.status, "PUBLISHED"), publicVenueVisibilityCondition(), notTempOwnedCondition());
+}
+
 export async function recordPlaceDetailView(db: AppDb, input: { placeId: string; now: string }) {
-  const metricDate = dateOnly(input.now);
+  const [place] = await db.select({ id: places.id }).from(places)
+    .where(and(eq(places.id, input.placeId), publicPlaceCondition())).limit(1);
+  if (!place) return false;
   await db.insert(placeDailyMetrics).values({
-    placeId: input.placeId, metricDate, detailViews: 1, directionClicks: 0, saveActions: 0,
+    placeId: place.id, metricDate: dateOnly(input.now), detailViews: 1, directionClicks: 0, saveActions: 0,
   }).onConflictDoUpdate({
     target: [placeDailyMetrics.placeId, placeDailyMetrics.metricDate],
     set: { detailViews: sql`${placeDailyMetrics.detailViews} + 1` },
   });
+  return true;
 }
 
 function median(values: number[]) {
@@ -41,7 +49,7 @@ export async function getHiddenGemStatus(db: AppDb, input: { placeId: string; no
   const cutoff = new Date(input.now); cutoff.setUTCDate(cutoff.getUTCDate() - 90);
   const peerIds = target[0] ? (await db.select({ placeId: places.id }).from(places)
     .innerJoin(placeCategories, and(eq(placeCategories.placeId, places.id), eq(placeCategories.categoryId, target[0].categoryId), eq(placeCategories.isPrimary, true)))
-    .where(and(eq(places.status, "PUBLISHED"), eq(places.neighborhood, target[0].neighborhood))).limit(1_000)).map((row) => row.placeId) : [];
+    .where(and(publicPlaceCondition(), eq(places.neighborhood, target[0].neighborhood))).limit(1_000)).map((row) => row.placeId) : [];
   const metrics = peerIds.length ? await db.select().from(placeDailyMetrics)
     .where(and(
       sql`${placeDailyMetrics.placeId} in (select value from json_each(${JSON.stringify(peerIds)}))`,
