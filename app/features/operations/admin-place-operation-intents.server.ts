@@ -25,6 +25,7 @@ import { reviewErrorMessage } from "../places/place-review-errors";
 import { checkReviewRequest } from "../places/place-review-io";
 import { confirmLocalDiningReview } from "../places/local-dining-review.server";
 import { advanceConfidentReviewWorkItems, advancePlaceReviewWorkItems, autoExcludeNonFoodReviewItems, excludePlaceReviewItems, holdPlaceReviewItems, sweepConfidentReviewStage, geocodeMissingReviewCoords, updateReviewItemAddresses } from "../places/place-review-work-items.server";
+import { restoreExcludedReviewItems } from "../places/place-review-restore.server";
 import { applyCategoryFallback } from "../places/place-category-fallback.server";
 import { clearRecommendationExclusions, resolvePlaceLivenessCase } from "../places/place-revalidation.server";
 import { checkSuggestionApprovalRequest, checkSuggestionTransitionRequest, suggestionApprovalErrorMessage } from "../places/place-suggestion-io";
@@ -128,7 +129,8 @@ type AnyPlaceOperationIntentHandler = typeof handleConfirmPlaceOperation
   | typeof handleUpdateReviewItemAddresses
   | typeof handleGeocodeMissingCoords
   | typeof handleApplyCategoryFallback
-  | typeof handleHoldOrExcludeReviewItems;
+  | typeof handleHoldOrExcludeReviewItems
+  | typeof handleRestoreExcludedReviewItems;
 
 /** Written union of every intent handler result. Computed from the handlers
  * themselves so it cannot drift; written explicitly because delegating
@@ -439,3 +441,9 @@ export async function handleHoldOrExcludeReviewItems(ctx: ReviewIntentContext) {
   return { ok: true, message: `${intent === "hold-review-items" ? "보류" : "제외"} ${result.changed.length}곳 · 건너뜀 ${result.skipped.length}곳`, skipped: result.skipped };
 }
 
+export async function handleRestoreExcludedReviewItems(ctx: ReviewIntentContext) {
+  const { db, now, admin, workItemIds, versions, reason } = ctx;
+  const result = await restoreExcludedReviewItems(db, { workItemIds, expectedVersions: versions, actorUserId: admin.id, reason, now });
+  if (!result.restored.length) return reviewActionError(result.skipped[0]?.code ?? "UNKNOWN", { skipped: result.skipped });
+  return { ok: true, message: `되돌림 ${result.restored.length}곳 · 건너뜀 ${result.skipped.length}곳. 1단계 원천 검수의 대기 목록에서 다시 확인해 주세요.`, skipped: result.skipped };
+}

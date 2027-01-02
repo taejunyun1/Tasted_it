@@ -14,6 +14,7 @@ describe("place review request contract", () => {
       "sweep-confident-review-stage",
       "hold-review-items",
       "exclude-review-items",
+      "restore-excluded-review-items",
     ]));
     expect(reviewIntentsByStage.NAVER_VERIFICATION).toEqual([
       "confirm-local-dining",
@@ -25,6 +26,7 @@ describe("place review request contract", () => {
       "update-review-item-addresses",
       "hold-review-items",
       "exclude-review-items",
+      "restore-excluded-review-items",
     ]);
     expect(reviewIntentsByStage.CATEGORY_CONFIRMATION).toEqual([
       "confirm-local-dining",
@@ -34,6 +36,7 @@ describe("place review request contract", () => {
       "apply-category-fallback",
       "hold-review-items",
       "exclude-review-items",
+      "restore-excluded-review-items",
     ]);
     expect(reviewIntentsByStage.DUPLICATE_REVIEW).toEqual([
       "confirm-local-dining",
@@ -43,13 +46,23 @@ describe("place review request contract", () => {
       "sweep-confident-review-stage",
       "hold-review-items",
       "exclude-review-items",
+      "restore-excluded-review-items",
     ]);
     expect(reviewIntentsByStage.FINAL_APPROVAL).toEqual([
       "confirm-local-dining",
       "publish-review-items",
       "hold-review-items",
       "exclude-review-items",
+      "restore-excluded-review-items",
     ]);
+  });
+
+  it("asks for a real reason before an exclusion is taken back", () => {
+    const request = { intent: "restore-excluded-review-items", expectedStage: "DUPLICATE_REVIEW", workItemIds: ["item-1"] };
+    expect(checkReviewRequest({ ...request, reason: "실수" })).toEqual({ ok: false, code: "RESTORE_REASON_REQUIRED" });
+    expect(checkReviewRequest({ ...request, reason: "방문해 보니 영업 중이라 제외 판단이 잘못됐습니다." })).toMatchObject({ ok: true, intent: "restore-excluded-review-items" });
+    expect(checkReviewRequest({ ...request, workItemIds: [], reason: "방문해 보니 영업 중이라 제외 판단이 잘못됐습니다." })).toEqual({ ok: false, code: "REVIEW_SELECTION_REQUIRED" });
+    expect(checkReviewRequest({ ...request, workItemIds: ids(51), reason: "방문해 보니 영업 중이라 제외 판단이 잘못됐습니다." })).toEqual({ ok: false, code: "PLACE_REVIEW_BATCH_LIMIT_EXCEEDED" });
   });
 
   it("rejects unknown or stage-mismatched intents", () => {

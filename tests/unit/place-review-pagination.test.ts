@@ -18,6 +18,7 @@ describe("place review pagination", () => {
       region: "GWANGJU",
       query: "국밥",
     });
+    expect(parsePlaceReviewQuery(new URL("https://example.test/?step=1&status=excluded"))).toMatchObject({ step: 1, status: "excluded" });
     expect(parsePlaceReviewQuery(new URL("https://example.test/?step=1&status=ready"))).toMatchObject({
       step: 1,
       status: "ready",
