@@ -20,77 +20,17 @@ export type ReviewDuplicateCandidate = {
   decision: "LINK_EXISTING" | "MERGE" | "DISTINCT" | null;
 };
 
-function uniqueIds(ids: string[]) {
-  const unique = [...new Set(ids.filter(Boolean))];
-  if (unique.length > REVIEW_BATCH_MAX) throw new Error("PLACE_REVIEW_BATCH_LIMIT_EXCEEDED");
-  return unique;
-}
-
 /**
  * Finds only conservative candidates: same normalized name and same address or
  * within 100m. Known franchise/chain stores are deliberately excluded because
  * identical brands at separate branches are not merge candidates.
+ *
+ * Candidate places are indexed by normalized name once, so a full review page
+ * or a sweep never rescans every place per item.
  */
 export async function listReviewDuplicateCandidates(db: AppDb, workItemIds: string[]) {
-  const ids = uniqueIds(workItemIds);
-  if (!ids.length) return [] as ReviewDuplicateCandidate[];
-  const [items, candidatePlaces, resolutions] = await Promise.all([
-    db.select({ workItem: placeReviewWorkItems, license: businessLicenses, place: places })
-      .from(placeReviewWorkItems)
-      .leftJoin(businessLicenses, eq(businessLicenses.id, placeReviewWorkItems.businessLicenseId))
-      .leftJoin(places, eq(places.id, placeReviewWorkItems.placeId))
-      .where(inArray(placeReviewWorkItems.id, ids)),
-    db.select({ id: places.id, name: places.name, address: places.address, latitude: places.latitude, longitude: places.longitude })
-      .from(places),
-    db.select().from(placeReviewDuplicateResolutions).where(inArray(placeReviewDuplicateResolutions.workItemId, ids)),
-  ]);
-  const resolutionByPair = new Map(resolutions.map((row) => [`${row.workItemId}|${row.candidatePlaceId}`, row.decision]));
-  const candidates: ReviewDuplicateCandidate[] = [];
-
-  for (const { workItem, license, place } of items) {
-    const name = license?.businessName ?? place?.name ?? "";
-    const address = license?.roadAddress ?? license?.lotAddress ?? place?.address ?? "";
-    const latitude = license?.latitude ?? place?.latitude ?? null;
-    const longitude = license?.longitude ?? place?.longitude ?? null;
-    if (!name || !address || latitude == null || longitude == null || classifyChainStore(name)) continue;
-    const normalizedName = normalizePlaceName(name);
-    if (!normalizedName) continue;
-
-    for (const candidate of candidatePlaces) {
-      if (candidate.id === workItem.placeId || classifyChainStore(candidate.name) || normalizePlaceName(candidate.name) !== normalizedName) continue;
-      const sameAddress = normalizeAddress(address) === normalizeAddress(candidate.address);
-      const meters = distanceMeters({ latitude, longitude }, candidate);
-      if (!sameAddress && meters > MAX_MATCH_DISTANCE_METERS) continue;
-      candidates.push({
-        workItemId: workItem.id,
-        candidatePlaceId: candidate.id,
-        name: candidate.name,
-        address: candidate.address,
-        distanceMeters: Math.round(meters),
-        reason: sameAddress ? "SAME_ADDRESS" : "WITHIN_100_METERS",
-        decision: resolutionByPair.get(`${workItem.id}|${candidate.id}`) ?? null,
-      });
-    }
-  }
-  return candidates;
-}
-
-export async function openReviewDuplicateCount(db: AppDb, workItem: typeof placeReviewWorkItems.$inferSelect) {
-  const candidates = await listReviewDuplicateCandidates(db, [workItem.id]);
-  return candidates.filter((candidate) => !candidate.decision).length;
-}
-
-/**
- * Same undecided-candidate counts as `openReviewDuplicateCount` for many items
- * at once, without the per-item O(items x places) nested scan: candidate places
- * are indexed by normalized name once, then each item checks only its bucket.
- * Internal caller (sweep) passes up to REVIEW_SWEEP_MAX ids; the public batch
- * cap on listReviewDuplicateCandidates does not apply here.
- */
-export async function openReviewDuplicateCounts(db: AppDb, workItemIds: string[]) {
   const ids = [...new Set(workItemIds.filter(Boolean))];
-  const counts = new Map<string, number>();
-  if (!ids.length) return counts;
+  if (!ids.length) return [] as ReviewDuplicateCandidate[];
   const [items, candidatePlaces, resolutions] = await Promise.all([
     loadInD1Chunks(ids, (chunk) => db.select({ workItem: placeReviewWorkItems, license: businessLicenses, place: places })
       .from(placeReviewWorkItems)
@@ -111,26 +51,45 @@ export async function openReviewDuplicateCounts(db: AppDb, workItemIds: string[]
     bucket.push(candidate);
     placesByNormalizedName.set(normalized, bucket);
   }
+  const candidates: ReviewDuplicateCandidate[] = [];
   for (const { workItem, license, place } of items) {
     const name = license?.businessName ?? place?.name ?? "";
     const address = license?.roadAddress ?? license?.lotAddress ?? place?.address ?? "";
     const latitude = license?.latitude ?? place?.latitude ?? null;
     const longitude = license?.longitude ?? place?.longitude ?? null;
-    let count = 0;
-    if (name && address && latitude != null && longitude != null && !classifyChainStore(name)) {
-      const normalizedName = normalizePlaceName(name);
-      const normalizedAddress = normalizeAddress(address);
-      for (const candidate of placesByNormalizedName.get(normalizedName) ?? []) {
-        if (candidate.id === workItem.placeId) continue;
-        const sameAddress = normalizedAddress === normalizeAddress(candidate.address);
-        const meters = distanceMeters({ latitude, longitude }, candidate);
-        if (!sameAddress && meters > MAX_MATCH_DISTANCE_METERS) continue;
-        if (!resolutionByPair.get(`${workItem.id}|${candidate.id}`)) count += 1;
-      }
+    if (!name || !address || latitude == null || longitude == null || classifyChainStore(name)) continue;
+    const normalizedAddress = normalizeAddress(address);
+
+    for (const candidate of placesByNormalizedName.get(normalizePlaceName(name)) ?? []) {
+      if (candidate.id === workItem.placeId) continue;
+      const sameAddress = normalizedAddress === normalizeAddress(candidate.address);
+      const meters = distanceMeters({ latitude, longitude }, candidate);
+      if (!sameAddress && meters > MAX_MATCH_DISTANCE_METERS) continue;
+      candidates.push({
+        workItemId: workItem.id,
+        candidatePlaceId: candidate.id,
+        name: candidate.name,
+        address: candidate.address,
+        distanceMeters: Math.round(meters),
+        reason: sameAddress ? "SAME_ADDRESS" : "WITHIN_100_METERS",
+        decision: resolutionByPair.get(`${workItem.id}|${candidate.id}`) ?? null,
+      });
     }
-    counts.set(workItem.id, count);
+  }
+  return candidates;
+}
+
+/** Undecided candidates per work item. Items without any are absent from the map. */
+export async function openReviewDuplicateCounts(db: AppDb, workItemIds: string[]) {
+  const counts = new Map<string, number>();
+  for (const { workItemId, decision } of await listReviewDuplicateCandidates(db, workItemIds)) {
+    if (!decision) counts.set(workItemId, (counts.get(workItemId) ?? 0) + 1);
   }
   return counts;
+}
+
+export async function openReviewDuplicateCount(db: AppDb, workItem: typeof placeReviewWorkItems.$inferSelect) {
+  return (await openReviewDuplicateCounts(db, [workItem.id])).get(workItem.id) ?? 0;
 }
 
 export async function resolveReviewDuplicates(db: AppDb, input: {
@@ -141,8 +100,8 @@ export async function resolveReviewDuplicates(db: AppDb, input: {
   if (input.resolutions.length > REVIEW_BATCH_MAX * 5) throw new Error("PLACE_REVIEW_DUPLICATE_BATCH_LIMIT_EXCEEDED");
   const accepted: string[] = [];
   const skipped: Array<{ candidatePlaceId: string; code: string }> = [];
-  const byWorkItem = new Map<string, string[]>();
-  for (const resolution of input.resolutions) byWorkItem.set(resolution.workItemId, [...(byWorkItem.get(resolution.workItemId) ?? []), resolution.candidatePlaceId]);
+  const current = await listReviewDuplicateCandidates(db, input.resolutions.map((resolution) => resolution.workItemId));
+  const currentPairs = new Set(current.map((candidate) => `${candidate.workItemId}|${candidate.candidatePlaceId}`));
 
   for (const resolution of input.resolutions) {
     const reason = resolution.reason.trim();
@@ -150,8 +109,7 @@ export async function resolveReviewDuplicates(db: AppDb, input: {
       skipped.push({ candidatePlaceId: resolution.candidatePlaceId, code: "DUPLICATE_REASON_REQUIRED" });
       continue;
     }
-    const current = await listReviewDuplicateCandidates(db, [resolution.workItemId]);
-    if (!current.some((candidate) => candidate.candidatePlaceId === resolution.candidatePlaceId)) {
+    if (!currentPairs.has(`${resolution.workItemId}|${resolution.candidatePlaceId}`)) {
       skipped.push({ candidatePlaceId: resolution.candidatePlaceId, code: "DUPLICATE_CANDIDATE_STALE" });
       continue;
     }

@@ -61,6 +61,17 @@ test("admin sees every skipped ID, paged suggestions, named table and forbidden 
     await expect(reviewNav.locator("span[aria-disabled='true']")).toHaveCount(2);
     expect(await reviewNav.locator("span[aria-disabled='true']").evaluateAll(nodes => nodes.every(node => (node as HTMLElement).tabIndex === -1))).toBe(true);
 
+    // An item that left the page must not ride along with the next batch action.
+    const selectionBar = page.locator(".place-review-selection-bar");
+    await page.getByRole("checkbox", { name: `${prefix} 검수 0 선택`, exact: true }).check();
+    await page.getByLabel("보류·제외·수동 근거").fill("합성 보류 사유를 확인합니다.");
+    await page.getByRole("button", { name: "선택 항목 보류", exact: true }).click();
+    await expect(page.getByText("보류 1곳 · 건너뜀 0곳", { exact: true }).first()).toBeVisible();
+    await expect(selectionBar).toContainText("0 / 100 선택");
+    await page.getByRole("checkbox", { name: `${prefix} 검수 1 선택`, exact: true }).check();
+    await expect(selectionBar).toContainText("1 / 100 선택");
+    expect(await page.locator("input[name='workItem']").count()).toBe(1);
+
     await page.goto("/admin/places");
     await expect(page.getByRole("table", { name: /등록된 장소 목록/ })).toBeVisible();
     if ((page.viewportSize()?.width ?? 1280) < 640) {
